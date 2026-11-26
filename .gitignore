@@ -1,0 +1,63 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+*.pyc
+
+# C extensions
+*.so
+
+# Distribution / packaging
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# Virtual Environments
+venv/
+.venv/
+env/
+ENV/
+env.bak/
+venv.bak/
+
+# IDE & Editor files
+.vscode/
+.idea/
+*.sublime-project
+*.sublime-workspace
+.DS_Store
+Thumbs.db
+
+# OpenResearch internal agent & config directories
+.agents/
+.openresearch/
+.audit-staging/
+.config/
+
+# Temporary / Large compressed files
+data/*.gz
+data/*.tar.gz
+data/*.zip
+
+# Logs
+*.log
+
+# Local benchmark checkpoints (keep these files to resume; do not commit).
+results/*.sqlite3
+results/*.sqlite3-journal
+results/*.sqlite3-wal
+results/*.sqlite3-shm
+results/*.stop
