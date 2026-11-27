@@ -13,12 +13,12 @@ PATH = ROOT / 'notebooks' / 'BMP_Experimental_Results.ipynb'
 
 def main():
     # An in-memory kernel specification avoids global kernel registration and
-    # ensures .venv packages are used when this script is invoked from .venv.
+    # ensures the active virtual environment's packages (including cnsplots) are used.
     os.environ['MPLBACKEND'] = 'module://matplotlib_inline.backend_inline'
     manager = KernelManager(kernel_name='python3')
     manager.kernel_spec.argv = [sys.executable, '-m', 'ipykernel_launcher', '-f', '{connection_file}']
     notebook = nbformat.read(PATH, as_version=4)
-    client = NotebookClient(notebook, km=manager, timeout=180,
+    client = NotebookClient(notebook, km=manager, timeout=300,
                             resources={'metadata': {'path': str(ROOT)}})
     try:
         client.execute()
