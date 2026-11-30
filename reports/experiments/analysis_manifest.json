@@ -1,0 +1,41 @@
+{
+  "input": "results\\results.csv",
+  "input_sha256": "e693974d575fa7b737bd5cf0d3fd8a3e68bcaa990a35d74f753ec29f5a93f42c",
+  "rows": 1152,
+  "instances": 72,
+  "configurations": 16,
+  "statuses": {
+    "OPTIMAL": 65,
+    "TIMEOUT": 777,
+    "MEM_LIMIT": 304,
+    "ERROR": 6
+  },
+  "library_versions": {
+    "python": "3.10.11",
+    "cnsplots": "0.8.0",
+    "matplotlib": "3.10.9",
+    "pandas": "2.3.3",
+    "numpy": "2.2.6"
+  },
+  "figures": [
+    "fig1_bmp_principle",
+    "fig_rq1_cnf_speed",
+    "fig_rq2_memory_5gib",
+    "fig_rq3_sat_iter_vs_inc",
+    "fig_rq3_best_sat_vs_cpilp"
+  ],
+  "tables": [
+    "00_data_checks.csv",
+    "tab02_cnf_sizes.csv",
+    "tab03_amo3_crossover.csv",
+    "tab04_sat_12_configs_72.csv",
+    "tab05_cross_paradigm_72.csv",
+    "tab06_representative_instances.csv",
+    "tab07_very_large_30_summary.csv",
+    "tab08_sat_head_to_head.csv",
+    "tab09_full_72_appendix.csv",
+    "tab_all16_configs_72.csv",
+    "tab_detail_table6_31.csv",
+    "tab_detail_table7_41.csv"
+  ]
+}

@@ -1,0 +1,9 @@
+﻿Mode,AMO,Pairs,Order_Wins,Ties,Pairwise_Wins
+Iterative,pairwise,72,11,56,5
+Iterative,sequential,72,21,50,1
+Iterative,product,72,18,51,3
+Iterative,TOTAL,216,50,157,9
+Incremental,pairwise,72,11,54,7
+Incremental,sequential,72,10,58,4
+Incremental,product,72,13,56,3
+Incremental,TOTAL,216,34,168,14

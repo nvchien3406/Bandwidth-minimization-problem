@@ -1,0 +1,12 @@
+# BMP Experimental Findings Summary (72 Harwell-Boeing Matrices)
+
+- **Unified Evaluation Scope:** 72 matrices (31 Table 6 + 41 Table 7, $30 \le n \le 992$) × 16 configurations = **1152 single-threaded 600s runs**.
+- **Global Status Counts:** `65` `OPTIMAL`, `777` `TIMEOUT`, `310` `MEM/OOM` (combining `304` `5 GiB` `MEM_LIMIT` hits on $n \ge 400$ and `6` natural 16 GB `MemoryError` runs on `gre_343`, `dwt_361`).
+- **RQ1 (CNF Formula Scaling & Speed Paradox):** On `dwt_992` ($n=992, m=7,876$), `Order + 2-Product` compresses the formula to `39.89M` clauses vs `8.18B` for `Pairwise + Pairwise` (**205.1×**). Under `order-inc` on `pores_1` ($n=30$), `pairwise` is fastest (`8.25s` vs `10.58s` `sequential` and `23.31s` `product` — **2.83×** faster); beyond the crossover at $n=39$ (`bcspwr01`: `sequential` `19.44s`) and $n=57..80$ (`will57`, `steam3`: `product` `41.89s` / `23.89s`), compressed AMO encodings dominate.
+- **RQ2 (5 GiB Memory Ceiling & Scalability Boundary):** Across the 30 Very Large matrices ($n \ge 400$) under the 5 GiB ceiling, all 4 configs using `pairwise` AMO and the `Pairwise` edge encoding exceed `MEM_LIMIT` on 29–30/30 instances (`order-*/pairwise` and `pairwise-*/pairwise` reach 30/30 `MEM_LIMIT`), whereas `Order + sequential/product` stay within the 5 GiB cap on **12–15/30 instances** (up to $n = 685$, plus 3 `bp_*` matrices under `order-inc/product`), improving RCM on 4 large matrices (`bcsstk06`, `bcsstm07`, `494_bus`, `fs_541_1`).
+- **RQ3 (16-Config Benchmark & Iterative vs Incremental):**
+  - Intra-SAT: `Order` beats `Pairwise` head-to-head **`50–9`** (Iterative) and **`34–14`** (Incremental) out of 216 pairs each; `Iterative` outperforms `Incremental` **`53–35`** overall on strict `EffBW` across 432 paired runs (344 ties: **`30–15`** on `Order`, **`23–20`** on `Pairwise`). `order-iter/sequential` leads the SAT family across all 72 matrices (`BeatRCM = 28/72`, `MeanGap = 48.12`, `OptTime = 33.31s`).
+  - `OR-Tools CP-SAT`: leads OPT proofs with **`12/72` `OPTIMAL`** (including `dwt_310` and `fs_680_1` at $n=680$).
+  - `IBM CPLEX-CP`: dominates upper-bound quality with **`66/72` BeatRCM**, **`6/72` `OPTIMAL`** (including `fs_541_1` in `33.08s`), and `MeanGap = 18.82`.
+  - `Gurobi MIP`: **`45/72` BeatRCM**, `MeanGap = 41.17`, far ahead of `CPLEX-MIP` (`22/72`, `MeanGap = 49.26`).
+  - `Order SAT`: outperforms `CPLEX-MIP` on both tables and leads all exact solvers on `bcsstm07` ($n=420$: `EffBW = 47` vs `52–56`).

@@ -1,24 +1,21 @@
 """Publication-grade BMP visualization and table generator powered by cnsplots.
 
-Reads the unified 72-instance benchmark dataset (``results/results.csv``), the
-5-AMO ablation CSV (``results/ablation_amo.csv``), and Harwell-Boeing matrices
-(``data/*.mtx``) to generate all figures (PNG 300 dpi + vector PDF) and tables
-(CSV + LaTeX) structured directly around Research Questions RQ1--RQ4:
+Reads the unified 72-instance benchmark dataset (``results/results.csv``) and
+Harwell-Boeing matrices (``data/*.mtx``) to generate the 5 English publication
+figures (300-dpi PNG + vector PDF + SVG) and CSV/LaTeX tables aligned with
+Research Questions RQ1--RQ3:
 
-- Fig 1 (`fig1_bmp_principle`): Linear layout principle & `will57` sparsity bands.
-- Fig 2 (`fig2_formula_scaling`, RQ1): CNF variable/clause scaling (30 <= n <= 992),
-  base-vs-edge anatomy at `dwt_361`, and 5-AMO size-speed paradox on `pores_1`.
-- Fig 3 (`fig3_sat_variants_comparison`, RQ2): 12 SAT configs across 72 matrices,
-  OPT speedup on 4 shared OPT matrices, Order-vs-Pairwise head-to-head (432 pairs),
-  and Iterative-to-Incremental trajectory.
-- Fig 4 (`fig4_scalability_memory_bottleneck`, RQ3): Empirical clause accumulation
-  (Inc vs Iter), 72-matrix empirical scalability map (6 OOMs + 5 GiB MEM_LIMIT),
-  and 5 GiB survival breakdown across all 12 SAT configs on n >= 400.
-- Fig 5 (`fig5_cross_paradigm_comparison`, RQ4): Cross-paradigm comparison (SAT vs
-  CP-SAT, CPLEX-CP, Gurobi, CPLEX-MIP) across all 72 matrices, 4 size tiers,
-  6 multi-component graphs, and 8 hard large/very-large matrices.
-- Fig 6 (`fig6_coverage_heatmap_cactus`, Synthesis): 72-matrix OPT cactus curve,
-  error-coverage profile, and full 72-matrix gap heatmap (split into n<400 and n>=400).
+- Fig 1 (`fig1_bmp_principle`): Fixed 6-vertex/8-edge BMP labeling principle &
+  `will57` sparsity bands (Original, RCM, and SAT Optimal).
+- Fig 2 (`fig_rq1_cnf_speed`, RQ1): 1-step CNF clause scaling across 3 AMOs
+  (30 <= n <= 992) & 3-AMO runtime crossover on `order-inc` and `order-iter`.
+- Fig 3 (`fig_rq2_memory_5gib`, RQ2): Incremental vs Iterative clause
+  accumulation, 5 GiB within-limit execution on 30 Very Large matrices, and
+  32-instance status boundary map (343 <= n <= 992).
+- Fig 4 (`fig_rq3_sat_iter_vs_inc`, RQ3 Part A): Head-to-head EffBW wins
+  (Iterative vs. Incremental across 12 SAT configs) and OPT proof time (Sequential AMO).
+- Fig 5 (`fig_rq3_best_sat_vs_cpilp`, RQ3 Part B): OPT proof cactus curve
+  comparing `Order-Iter (Seq)` against 4 CP/ILP baselines across 72 matrices.
 """
 
 import argparse
@@ -113,72 +110,95 @@ TIERS_EN = [
     "Large (200<=n<400)",
     "Very Large (n>=400)",
 ]
-TIERS_VI = {
-    "Small (n<100)": "Nhỏ (n<100)",
-    "Medium (100<=n<200)": "Trung bình (100≤n<200)",
-    "Large (200<=n<400)": "Lớn (200≤n<400)",
-    "Very Large (n>=400)": "Rất lớn (400≤n≤992)",
-}
 
-# Consistent CNS / Nature-style Okabe-Ito & cnsplots color palette
+# Exact Okabe-Ito + complementary palette matching the original BMP report figures
 PAL = {
-    "blue": "#1f77b4",
-    "orange": "#e67e22",
-    "green": "#1b9e77",
-    "red": "#d62728",
-    "purple": "#7b52ab",
-    "brown": "#8c564b",
-    "teal": "#008080",
-    "gray": "#7f8c8d",
-    "lightgray": "#d5d8dc",
-    "gold": "#d9a404",
-    "navy": "#1b3b5f",
-    "sky": "#4ea8de",
-    "coral": "#e76f51",
+    "orange": "#E69F00",      # Okabe-Ito amber/orange (BeatRCM, Order-Inc/Seq, Medium tier)
+    "sky": "#56B4E9",         # Okabe-Ito sky blue (OPT, CP-SAT, RCM spy)
+    "green": "#009E73",       # Okabe-Ito emerald green (MatchBest, CPLEX-CP, Order/Prod, OPT)
+    "blue": "#0072B2",        # Okabe-Ito deep blue (Gurobi, Order+PW, PW-Iter/PW, Large tier)
+    "vermilion": "#D55E00",   # Okabe-Ito vermilion (Order+Binary, Best SAT in 5d, Order-Iter/Prod)
+    "pink": "#CC79A7",        # Okabe-Ito mauve/pink (Commander AMO)
+    "crimson": "#C0392B",     # Highlight red (B=5 arc, envelope, OOM, Heap line, Very Large tier)
+    "dark_red": "#922B21",    # Deep crimson (PW base bars, PW-Inc trend)
+    "rose_light": "#E6B0AA",  # Pale rose (PW edge stacked bars)
+    "blush": "#FADBD8",       # Light pink fill (toy arbitrary nodes)
+    "mint_light": "#A3E4D7",  # Pale mint (Order edge stacked bars)
+    "mint_pale": "#D1F2EB",   # Very pale mint (toy optimal nodes)
+    "teal_dark": "#117A65",   # Dark teal text (toy optimal title/nodes)
+    "slate": "#415161",       # Dark slate (Paper Best, CPLEX-MIP, PW+PW line)
+    "slate_mid": "#5E6E7F",   # Mid slate (original matrix spy, arcs)
+    "gray": "#95A5A6",        # Medium gray (CPLEX-MIP bars, TIMEOUT)
+    "gray_light": "#BDC3C7",  # Light gray (RCM / SAT-0It bars, MEM_LIMIT diamonds)
+    "dark": "#1A1A1A",
 }
 
 
 def configure_cns_style():
-    """Apply cnsplots global publication styling with Vietnamese-safe Arial font."""
+    """Apply Okabe-Ito publication styling powered by cnsplots."""
     cns.setup_matplotlib(
-        color_cycle="Tableau",
-        title_fontsize=10.5,
+        color_cycle="OkabeIto",
+        title_fontsize=10.2,
         title_fontweight="bold",
-        legend_fontsize=8,
+        legend_fontsize=7.6,
         axes_linewidth=0.8,
     )
     plt.rcParams.update({
         "font.family": "sans-serif",
         "font.sans-serif": ["Arial", "DejaVu Sans", "Liberation Sans"],
         "axes.unicode_minus": False,
-        "axes.titlesize": 10,
+        "text.color": "#1A1A1A",
+        "axes.titlesize": 10.0,
         "axes.titleweight": "bold",
-        "axes.labelsize": 9,
-        "xtick.labelsize": 8,
-        "ytick.labelsize": 8,
-        "legend.fontsize": 7.8,
+        "axes.titlepad": 7,
+        "axes.labelsize": 8.8,
+        "axes.edgecolor": "#222222",
+        "axes.linewidth": 0.8,
+        "xtick.labelsize": 7.8,
+        "ytick.labelsize": 7.8,
+        "xtick.color": "#222222",
+        "ytick.color": "#222222",
+        "legend.fontsize": 7.4,
         "legend.frameon": True,
-        "legend.framealpha": 0.9,
-        "legend.edgecolor": "#cccccc",
+        "legend.facecolor": "#FFFFFF",
+        "legend.edgecolor": "#D5D8DC",
+        "legend.framealpha": 1.0,
         "axes.spines.top": False,
         "axes.spines.right": False,
         "axes.grid": True,
-        "grid.alpha": 0.22,
-        "grid.linestyle": "--",
+        "grid.color": "#CCCCCC",
+        "grid.alpha": 0.35,
+        "grid.linewidth": 0.5,
+        "grid.linestyle": ":",
         "axes.axisbelow": True,
-        "savefig.facecolor": "white",
-        "figure.facecolor": "white",
+        "axes.facecolor": "#FFFFFF",
+        "figure.facecolor": "#FFFFFF",
+        "savefig.facecolor": "#FFFFFF",
         "pdf.fonttype": 42,
         "ps.fonttype": 42,
+        "svg.fonttype": "none",
     })
 
 
 def save_figure(fig: plt.Figure, fig_dir: Path, name: str, close: bool = True):
-    """Export figure as 300-dpi PNG and editable vector PDF via cnsplots.savefig."""
+    """Export figure as 300-dpi PNG (with cnsplots Unicode fonts) plus vector PDF and SVG."""
     fig_dir.mkdir(parents=True, exist_ok=True)
-    for ext in ("png", "pdf"):
-        out_path = fig_dir / f"{name}.{ext}"
-        cns.savefig(out_path, fig=fig, dpi=300, bbox_inches="tight", pad_inches=0.08)
+    cns.savefig(
+        fig_dir / f"{name}.png",
+        fig=fig,
+        dpi=300,
+        transparent=False,
+        bbox_inches="tight",
+        pad_inches=0.06,
+    )
+    for ext in ("pdf", "svg"):
+        fig.savefig(
+            fig_dir / f"{name}.{ext}",
+            dpi=300,
+            facecolor="#FFFFFF",
+            bbox_inches="tight",
+            pad_inches=0.06,
+        )
     if close:
         plt.close(fig)
 
@@ -333,20 +353,20 @@ def compute_cnf_step_size(
 # =============================================================================
 
 def build_table2_cnf_sizes(df: pd.DataFrame) -> pd.DataFrame:
-    """Table 2 (RQ1): Exact CNF size for representative instances across 5 AMOs."""
+    """Table 2 (RQ1): Exact CNF size for representative instances across the 3 executed AMOs."""
     inst_meta = df.drop_duplicates("Instance").set_index("Instance")
     specs = [
-        ("pores_1", 8, ALL_FIVE_AMO),
-        ("will57", 13, ALL_FIVE_AMO),
-        ("dwt_361", 24, ALL_FIVE_AMO),
-        ("dwt_419", 25, ("pairwise", "sequential", "product")),
-        ("dwt_992", 35, ("pairwise", "sequential", "product")),
+        ("pores_1", 8),
+        ("will57", 13),
+        ("dwt_361", 24),
+        ("dwt_419", 25),
+        ("dwt_992", 35),
     ]
     rows = []
-    for inst, k_test, amos in specs:
+    for inst, k_test in specs:
         n = int(inst_meta.loc[inst, "n"])
         m = int(inst_meta.loc[inst, "m"])
-        for amo in amos:
+        for amo in AMO_METHODS:
             pv, pbc, _, pt = compute_cnf_step_size(n, m, k_test, "pairwise", amo)
             ov, obc, _, ot = compute_cnf_step_size(n, m, k_test, "order", amo)
             rows.append({
@@ -366,17 +386,43 @@ def build_table2_cnf_sizes(df: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def build_table3_pores1_ablation(ablation_csv: Path) -> pd.DataFrame:
-    """Table 3 (RQ1): Exact 5-AMO empirical comparison on pores_1 (order-inc)."""
-    if not ablation_csv.is_file():
-        return pd.DataFrame()
-    ab = pd.read_csv(ablation_csv)
-    ab = ab[ab["Instance"].eq("pores_1")].copy()
-    order_map = {m: i for i, m in enumerate(
-        ["pairwise", "sequential", "commander", "product", "binary"]
-    )}
-    ab["_ord"] = ab["AMO_Method"].map(order_map).fillna(99)
-    return ab.sort_values("_ord").drop(columns=["_ord"]).reset_index(drop=True)
+def build_table3_amo3_crossover(df: pd.DataFrame) -> pd.DataFrame:
+    """Table 3 (RQ1): Empirical 3-AMO comparison across 4 OPT small matrices (order-inc)."""
+    small4 = ["pores_1", "bcspwr01", "will57", "steam3"]
+    sub = df[
+        df["Instance"].isin(small4)
+        & df["Solver"].eq("order-inc")
+        & df["AMO_Method"].isin(AMO_METHODS)
+    ].copy()
+    inst_order = {inst: i for i, inst in enumerate(small4)}
+    amo_order = {amo: i for i, amo in enumerate(AMO_METHODS)}
+    sub["_iord"] = sub["Instance"].map(inst_order)
+    sub["_aord"] = sub["AMO_Method"].map(amo_order)
+    sub = sub.sort_values(["_iord", "_aord"]).drop(columns=["_iord", "_aord"]).reset_index(drop=True)
+
+    pw_clauses = (
+        sub[sub["AMO_Method"].eq("pairwise")]
+        .set_index("Instance")["Clauses"]
+        .to_dict()
+    )
+    rows = []
+    for r in sub.itertuples(index=False):
+        base_cls = float(pw_clauses.get(r.Instance, 0))
+        red_pct = round(100.0 * (1.0 - float(r.Clauses) / base_cls), 1) if base_cls > 0 else 0.0
+        rows.append({
+            "Instance": r.Instance,
+            "n": int(r.n),
+            "m": int(r.m),
+            "AMO_Method": r.AMO_Method,
+            "Status": r.Status,
+            "Bandwidth": int(r.Bandwidth) if pd.notna(r.Bandwidth) else int(r.RCM_BW),
+            "Vars": int(r.Vars),
+            "Clauses": int(r.Clauses),
+            "Clause_Reduction_Pct": red_pct,
+            "Runtime_s": round(float(r.Runtime_s), 3),
+            "Iterations": int(r.Iterations),
+        })
+    return pd.DataFrame(rows)
 
 
 def _summarize_configs(df: pd.DataFrame, config_list: List[str]) -> pd.DataFrame:
@@ -397,6 +443,7 @@ def _summarize_configs(df: pd.DataFrame, config_list: List[str]) -> pd.DataFrame
             "AMO": amo,
             "OPT": int(g["Status"].eq("OPTIMAL").sum()),
             "TO": int(g["Status"].eq("TIMEOUT").sum()),
+            "MEM_OOM": int(g["Status"].isin(["MEM_LIMIT", "ERROR"]).sum()),
             "MEM_LIMIT": int(g["Status"].eq("MEM_LIMIT").sum()),
             "ERROR": int(g["Status"].eq("ERROR").sum()),
             "ValidBW": int(g["Has_BW"].sum()),
@@ -427,6 +474,73 @@ def build_table4_sat_configs(df: pd.DataFrame) -> pd.DataFrame:
 def build_table5_cross_paradigm(df: pd.DataFrame) -> pd.DataFrame:
     """Table 5 (RQ4): 4 CP/ILP baselines + 4 representative SAT configs on 72 matrices."""
     return _summarize_configs(df, CROSS_PARADIGM_CONFIGS)
+
+
+def build_table_all_16_configs(df: pd.DataFrame) -> pd.DataFrame:
+    """Unified 16-config summary table (12 SAT + 4 CP/ILP) with MEM/OOM & locked metrics."""
+    full = _summarize_configs(df, SAT_CONFIGS_ORDER + list(BASELINES))
+    cols = [
+        "Config",
+        "Solver",
+        "AMO",
+        "OPT",
+        "TO",
+        "MEM_OOM",
+        "BeatRCM",
+        "MeanEffGap",
+        "OptTime_s",
+        "Gap_Small10",
+        "Gap_Med21",
+        "Gap_Large11",
+        "Gap_VeryLarge30",
+    ]
+    return full[cols].rename(columns={"MeanEffGap": "MeanGap"}).reset_index(drop=True)
+
+
+def build_detailed_tables_6_and_7(df: pd.DataFrame) -> Tuple[pd.DataFrame, pd.DataFrame]:
+    """Full Torres-Jimenez Table 6 (31, n<200) and Table 7 (41, n>=200) splits."""
+    cfg_cols = [
+        ("order-iter/sequential", "Ord_Iter_Seq"),
+        ("cp-sat", "CP_SAT"),
+        ("cplex-cp", "CPLEX_CP"),
+        ("gurobi", "Gurobi"),
+        ("cplex-mip", "CPLEX_MIP"),
+    ]
+    tables = []
+    for tbl_id in (6, 7):
+        insts = (
+            df[df["Table"].eq(tbl_id)]
+            .drop_duplicates("Instance")
+            .sort_values(["n", "Instance"])["Instance"]
+            .tolist()
+        )
+        rows = []
+        for inst in insts:
+            g = df[df["Instance"].eq(inst)].set_index("Config")
+            r0 = g.iloc[0]
+            label = f"{inst} [C]" if int(r0["Components"]) > 1 else inst
+            row = {
+                "Instance": label,
+                "n": int(r0["n"]),
+                "m": int(r0["m"]),
+                "Paper_LB": int(r0["Paper_LB"]),
+                "Paper_Best": int(r0["Paper_Best"]),
+                "RCM": int(r0["RCM_BW"]),
+            }
+            for cfg, col_name in cfg_cols:
+                st = str(g.loc[cfg, "Status"])
+                bw = int(g.loc[cfg, "Eff_Bandwidth"])
+                if st == "OPTIMAL":
+                    row[col_name] = f"{bw}*"
+                elif st == "MEM_LIMIT":
+                    row[col_name] = "MEM"
+                elif st == "ERROR":
+                    row[col_name] = "OOM"
+                else:
+                    row[col_name] = f"{bw}"
+            rows.append(row)
+        tables.append(pd.DataFrame(rows))
+    return tables[0], tables[1]
 
 
 def build_table6_representative_instances(df: pd.DataFrame) -> pd.DataFrame:
@@ -655,64 +769,146 @@ def _get_will57_optimal_labeling(graph) -> Dict[int, int]:
 
 
 def plot_fig1_bmp_principle(fig_dir: Path, show: bool = False) -> plt.Figure:
-    """Figure 1: BMP linear layout illustration & real will57 matrix compression."""
+    """Figure 1: Fixed 6-vertex/8-edge BMP labeling principle & real will57 sparsity bands."""
     from src.graph import GraphData
 
-    fig = cns.figure(width=11.5, height=3.6, unit="in")
-    gs = fig.add_gridspec(1, 4, width_ratios=[1.55, 1, 1, 1], wspace=0.32)
+    fig = cns.figure(width=12.4, height=3.65, unit="in")
+    gs = fig.add_gridspec(1, 4, width_ratios=[1.88, 1, 1, 1], wspace=0.22)
 
-    # Panel (a): 6-vertex toy graph arbitrary (B=5) vs optimal (B*=2)
+    # Panel (a): Fixed 2D 6-vertex, 8-edge graph with arbitrary (B=5) vs optimal (B*=2) labeling
     ax0 = fig.add_subplot(gs[0, 0])
     ax0.axis("off")
-    ax0.set_xlim(0.2, 6.8)
-    ax0.set_ylim(-0.3, 4.4)
-    ax0.set_title("(a) Gán nhãn tuyến tính & Băng thông", loc="left", pad=6)
+    ax0.set_xlim(0.0, 10.0)
+    ax0.set_ylim(-0.35, 5.35)
+    ax0.text(
+        5.0,
+        5.05,
+        "(a) Fixed Graph $G$, Varying Labeling $f(v)$",
+        ha="center",
+        va="center",
+        fontsize=9.6,
+        fontweight="bold",
+        color=PAL["dark"],
+    )
 
-    edges_toy = [(1, 2), (1, 6), (2, 6), (2, 3), (3, 4), (4, 5), (3, 5)]
+    edges_toy = [(1, 3), (3, 2), (1, 4), (3, 6), (2, 5), (4, 6), (6, 5), (3, 4)]
 
-    def draw_layout(y_base, order_nodes, color_node, title_txt, sub_txt, highlight_edge=None):
-        pos_map = {v: idx + 1 for idx, v in enumerate(order_nodes)}
-        ax0.text(0.35, y_base + 1.05, title_txt, fontsize=8.5, fontweight="bold", color=color_node)
-        ax0.text(0.35, y_base + 0.75, sub_txt, fontsize=7.5, color="#444444")
+    def draw_fixed_graph(
+        xc: float,
+        labels: Dict[int, int],
+        sub_title: str,
+        sub_color: str,
+        bottom_txt: str,
+        highlight_vertices: Tuple[int, ...] = (),
+        highlight_edge: Optional[Tuple[int, int]] = None,
+        all_optimal: bool = False,
+    ):
+        coords = {
+            1: (xc - 1.45, 3.35),
+            3: (xc, 3.58),
+            2: (xc + 1.45, 3.35),
+            4: (xc - 1.45, 1.48),
+            6: (xc, 1.32),
+            5: (xc + 1.45, 1.48),
+        }
+        outer_offsets = {
+            1: (0.0, 0.57),
+            3: (0.0, 0.58),
+            2: (0.0, 0.57),
+            4: (0.0, -0.58),
+            6: (0.0, -0.60),
+            5: (0.0, -0.58),
+        }
+        ax0.text(xc, 4.58, sub_title, ha="center", va="center", fontsize=8.6, fontweight="bold", color=sub_color)
+
         for u, v in edges_toy:
-            x1, x2 = sorted([pos_map[u], pos_map[v]])
-            dist = x2 - x1
+            x1, y1 = coords[u]
+            x2, y2 = coords[v]
             is_hi = highlight_edge is not None and {u, v} == set(highlight_edge)
-            t = np.linspace(0, np.pi, 60)
-            cx = (x1 + x2) / 2.0
-            rx = (x2 - x1) / 2.0
-            ry = 0.14 + 0.11 * dist
-            xs = cx - rx * np.cos(t)
-            ys = y_base + ry * np.sin(t)
             ax0.plot(
-                xs,
-                ys,
-                color=PAL["red"] if is_hi else color_node,
-                lw=1.8 if is_hi else 1.0,
-                alpha=0.95 if is_hi else 0.55,
+                [x1, x2],
+                [y1, y2],
+                color=PAL["crimson"] if is_hi else "#7F8C9B",
+                lw=2.6 if is_hi else 1.15,
+                zorder=3 if is_hi else 1,
             )
-        for idx, v in enumerate(order_nodes, 1):
-            ax0.scatter([idx], [y_base], s=210, color="white", edgecolors=color_node, lw=1.4, zorder=4)
-            ax0.text(idx, y_base, f"$v_{v}$", ha="center", va="center", fontsize=7.5, zorder=5)
-            ax0.text(idx, y_base - 0.34, f"f={idx}", ha="center", va="top", fontsize=7, color="#555555")
 
-    draw_layout(
-        2.75,
-        [1, 4, 2, 5, 3, 6],
-        PAL["red"],
-        "Thứ tự tùy ý (B = 5)",
-        "Cạnh ($v_1, v_6$) bị kéo dãn: $|f(v_1)-f(v_6)| = 5$",
-        highlight_edge=(1, 6),
-    )
-    draw_layout(
-        0.55,
-        [1, 6, 2, 3, 4, 5],
-        PAL["green"],
-        "Hoán vị tối ưu $f^*$ ($B^* = 2$)",
-        "Mọi cạnh thỏa $|f^*(u) - f^*(v)| \\leq 2$",
+        for v in range(1, 7):
+            vx, vy = coords[v]
+            ox, oy = outer_offsets[v]
+            if all_optimal:
+                fc, ec, lw_v, tc = "#E8F8F5", PAL["teal_dark"], 1.8, "#0B5345"
+            elif v in highlight_vertices:
+                fc, ec, lw_v, tc = PAL["blush"], PAL["crimson"], 1.9, "#7B241C"
+            else:
+                fc, ec, lw_v, tc = "#FFFFFF", PAL["slate_mid"], 1.5, "#2C3E50"
+
+            ax0.scatter([vx], [vy], s=420, facecolor=fc, edgecolors=ec, linewidths=lw_v, zorder=4)
+            ax0.text(vx, vy, str(labels[v]), ha="center", va="center", fontsize=8.4, fontweight="bold", color=tc, zorder=5)
+            ax0.text(vx + ox, vy + oy, f"$v_{v}$", ha="center", va="center", fontsize=7.5, fontweight="bold", color="#34495E")
+
+        if highlight_edge is not None:
+            ax0.text(
+                xc - 0.73,
+                2.93,
+                "$|1 - 6| = 5$",
+                ha="center",
+                va="center",
+                fontsize=6.8,
+                fontweight="bold",
+                color="#B03A2E",
+                bbox=dict(boxstyle="round,pad=0.18", facecolor="#FFFFFF", edgecolor=PAL["crimson"], lw=0.8),
+                zorder=6,
+            )
+
+        ax0.text(
+            xc,
+            0.30,
+            bottom_txt,
+            ha="center",
+            va="center",
+            fontsize=6.8,
+            color="#34495E",
+            bbox=dict(boxstyle="round,pad=0.22", facecolor="#FFFFFF", edgecolor="#CBD5E1", lw=0.8),
+        )
+
+    draw_fixed_graph(
+        xc=2.15,
+        labels={1: 1, 3: 6, 2: 3, 4: 4, 6: 2, 5: 5},
+        sub_title="Arbitrary Labeling ($B = 5$)",
+        sub_color=PAL["crimson"],
+        bottom_txt="Longest edge $(v_1, v_3) = 5$",
+        highlight_vertices=(1, 3),
+        highlight_edge=(1, 3),
     )
 
-    # Panels (b)-(d): Real will57 sparsity pattern
+    ax0.annotate(
+        "",
+        xy=(5.55, 2.45),
+        xytext=(4.45, 2.45),
+        arrowprops=dict(arrowstyle="-|>,head_width=0.35,head_length=0.45", color="#1F4E79", lw=2.2),
+    )
+
+    draw_fixed_graph(
+        xc=7.85,
+        labels={1: 1, 3: 3, 2: 5, 4: 2, 6: 4, 5: 6},
+        sub_title="Optimal Labeling ($B^* = 2$)",
+        sub_color=PAL["teal_dark"],
+        bottom_txt="All edges: $|f^*(u) - f^*(v)| \\leq 2$",
+        all_optimal=True,
+    )
+
+    ax0.text(
+        5.0,
+        -0.14,
+        "Inside circles: labels $f(v) \\in \\{1..6\\}$  |  Outside: fixed vertices $v_1..v_6$",
+        ha="center",
+        va="center",
+        fontsize=6.7,
+        color=PAL["slate_mid"],
+    )
+
+    # Panels (b)-(d): Real will57 sparsity pattern matching shading + red dashed envelope
     mtx_path = ROOT / "data" / "will57.mtx"
     g = GraphData.from_mtx(str(mtx_path), name="will57")
     lbl_orig = {u: u for u in range(1, g.n + 1)}
@@ -720,12 +916,12 @@ def plot_fig1_bmp_principle(fig_dir: Path, show: bool = False) -> plt.Figure:
     lbl_opt = _get_will57_optimal_labeling(g)
 
     panels = [
-        (gs[0, 1], lbl_orig, "(b) will57: Thứ tự gốc", PAL["gray"]),
-        (gs[0, 2], lbl_rcm, "(c) will57: Heuristic RCM", PAL["blue"]),
-        (gs[0, 3], lbl_opt, "(d) will57: Tối ưu ($B^*$)", PAL["green"]),
+        (gs[0, 1], lbl_orig, "(b) will57: Original Ordering", PAL["slate_mid"], "#F2F4F7", False),
+        (gs[0, 2], lbl_rcm, "(c) will57: RCM Heuristic", PAL["blue"], "#EBF5FB", False),
+        (gs[0, 3], lbl_opt, "(d) will57: SAT Optimal ($B^*$)", PAL["green"], "#E8F8F5", True),
     ]
 
-    for idx_p, (spec, labeling, title, color) in enumerate(panels):
+    for idx_p, (spec, labeling, title, color, band_fill, is_opt) in enumerate(panels):
         ax = fig.add_subplot(spec)
         bw = max(abs(labeling[u] - labeling[v]) for u, v in g.edges)
         xs, ys = [], []
@@ -737,847 +933,695 @@ def plot_fig1_bmp_principle(fig_dir: Path, show: bool = False) -> plt.Figure:
             pu, pv = labeling[u], labeling[v]
             xs.extend([pu, pv])
             ys.extend([pv, pu])
-        # Band boundary lines
         grid = np.arange(1, g.n + 1)
-        ax.fill_between(
-            grid,
-            np.clip(grid - bw, 1, g.n),
-            np.clip(grid + bw, 1, g.n),
-            color=color,
-            alpha=0.10,
-        )
+        upper = np.clip(grid - bw, 1, g.n)
+        lower = np.clip(grid + bw, 1, g.n)
+        ax.fill_between(grid, upper, lower, color=band_fill, alpha=0.55, zorder=0)
+        ax.plot(grid, upper, color=PAL["crimson"], ls="--", lw=1.25, alpha=0.85, zorder=2)
+        ax.plot(grid, lower, color=PAL["crimson"], ls="--", lw=1.25, alpha=0.85, zorder=2)
         spy_df = pd.DataFrame({"col": xs, "row": ys})
-        cns.scatterplot(data=spy_df, x="col", y="row", s=5.5, color=color, alpha=0.85, ax=ax)
+        cns.scatterplot(data=spy_df, x="col", y="row", s=9, marker="s", color=color, alpha=0.92, ax=ax)
         ax.set_xlim(0.5, g.n + 0.5)
         ax.set_ylim(g.n + 0.5, 0.5)
         ax.set_aspect("equal")
         ax.set_xticks([1, 20, 40, 57])
         ax.set_yticks([1, 20, 40, 57])
         ax.set_title(title, pad=6)
-        ax.set_xlabel(f"$B = {bw}$ ($B^2 = {bw*bw:,}$)")
+        b_lbl = "$B^*$" if is_opt else "$B$"
+        ax.set_xlabel(
+            f"{b_lbl} = {bw}  ($B^2$ = {bw*bw:,})",
+            fontweight="bold",
+            color=PAL["teal_dark"] if is_opt else PAL["dark"],
+        )
         if idx_p == 0:
-            ax.set_ylabel("Chỉ số đỉnh sau gán nhãn")
+            ax.set_ylabel("Relabeled vertex index")
         else:
             ax.set_ylabel("")
+            ax.set_yticklabels([])
+        for sp in ("top", "right"):
+            ax.spines[sp].set_visible(True)
+            ax.spines[sp].set_color("#CCCCCC")
+            ax.spines[sp].set_linewidth(0.8)
         ax.grid(False)
 
-    fig.subplots_adjust(left=0.02, right=0.99, top=0.88, bottom=0.14)
+    fig.subplots_adjust(left=0.02, right=0.99, top=0.86, bottom=0.16)
     save_figure(fig, fig_dir, "fig1_bmp_principle", close=not show)
     return fig
 
 
 # =============================================================================
-# FIGURE 2 (RQ1): CNF FORMULA SCALING & 5-AMO PARADOX
+# PUBLICATION FIGURES (ENGLISH, ALIGNED WITH RQ1--RQ3)
 # =============================================================================
 
-def plot_fig2_formula_scaling(
-    df: pd.DataFrame, ablation_df: pd.DataFrame, fig_dir: Path, show: bool = False
+def plot_fig_rq1_cnf_speed(
+    df: pd.DataFrame, tab3: pd.DataFrame, fig_dir: Path, show: bool = False
 ) -> plt.Figure:
-    """Figure 2 (RQ1): Variable/clause scaling across 72 matrices & pores_1 5-AMO."""
+    """RQ1: 1-step CNF clause scaling (72 matrices) & 3-AMO crossover on order-inc and order-iter (4 OPT)."""
+    del tab3
     inst_df = df.drop_duplicates("Instance").sort_values("n").reset_index(drop=True)
-
-    # Compute exact formula sizes across all 72 instances at k = Paper_Best
-    var_rows = []
-    cls_rows = []
-    var_specs = [
-        ("Order + Sequential Counter", "order", "sequential", PAL["red"]),
-        ("Order + Commander (g=3)", "order", "commander", PAL["green"]),
-        ("Order + 2-Product", "order", "product", PAL["purple"]),
-        ("Order + Binary (Bitwise)", "order", "binary", PAL["orange"]),
-        ("Order + Pairwise", "order", "pairwise", PAL["blue"]),
-        ("Pairwise + Pairwise ($n^2$)", "pairwise", "pairwise", "#222222"),
-    ]
+    inst_n_map = inst_df.set_index("Instance")["n"].to_dict()
+    n_pts = len(inst_df)
+    mark_a = np.linspace(0, n_pts - 1, 9, dtype=int).tolist()
+    mark_b = np.linspace(3, n_pts - 2, 8, dtype=int).tolist()
+    mark_seq = [0, 10, 22, 34, 46, 58, 68]
+    mark_prod = [5, 16, 28, 40, 52, 63, n_pts - 1]
     cls_specs = [
-        ("Pairwise + Pairwise", "pairwise", "pairwise", "#222222"),
-        ("Pairwise + Product/Seq", "pairwise", "product", PAL["gray"]),
-        ("Order + Pairwise", "order", "pairwise", PAL["blue"]),
-        ("Order + Binary (Bitwise)", "order", "binary", PAL["orange"]),
-        ("Order + Sequential Counter", "order", "sequential", PAL["red"]),
-        ("Order + 2-Product", "order", "product", PAL["green"]),
+        ("Pairwise + Pairwise", "pairwise", "pairwise", PAL["slate"], "-", 1.85, "o", 3.4, mark_a, 2, None),
+        ("Pairwise + Seq / 2-Product", "pairwise", "product", PAL["gray"], "-.", 1.65, "^", 3.6, mark_b, 2, None),
+        ("Order + Pairwise", "order", "pairwise", PAL["blue"], "-", 1.85, "D", 3.2, mark_a, 3, None),
+        ("Order + Sequential Counter", "order", "sequential", PAL["orange"], "-", 3.0, "s", 4.1, mark_seq, 4, None),
+        ("Order + 2-Product", "order", "product", PAL["green"], "--", 2.0, "o", 3.8, mark_prod, 5, (5.0, 3.5)),
     ]
+    xs_n = inst_df["n"].to_numpy(dtype=int)
 
-    for r in inst_df.itertuples(index=False):
-        n, m, k = int(r.n), int(r.m), int(r.Paper_Best)
-        for label, enc, amo, _ in var_specs:
-            nv, _, _, _ = compute_cnf_step_size(n, m, k, enc, amo)
-            var_rows.append({"n": n, "Series": label, "Vars": nv})
-        for label, enc, amo, _ in cls_specs:
-            _, _, _, tot = compute_cnf_step_size(n, m, k, enc, amo)
-            cls_rows.append({"n": n, "Series": label, "Clauses": tot})
+    fig = cns.figure(width=11.6, height=5.5, unit="in")
+    gs = fig.add_gridspec(1, 2, width_ratios=[1.0, 1.06], wspace=0.25)
 
-    var_df = pd.DataFrame(var_rows)
-    cls_df = pd.DataFrame(cls_rows)
+    # (a) 1-step CNF clauses across all 72 matrices
+    ax = fig.add_subplot(gs[0, 0])
+    for label, enc, amo, col, ls, lw_v, mk, ms, m_idx, zo, dashes in cls_specs:
+        ys_cls = [
+            compute_cnf_step_size(int(r.n), int(r.m), int(r.Paper_Best), enc, amo)[3]
+            for r in inst_df.itertuples(index=False)
+        ]
+        plot_kw = dict(
+            color=col,
+            linestyle=ls,
+            linewidth=lw_v,
+            marker=mk,
+            markersize=ms,
+            markevery=m_idx,
+            markerfacecolor=col,
+            markeredgecolor="white",
+            markeredgewidth=0.5,
+            zorder=zo,
+            label=label,
+        )
+        if dashes is not None:
+            plot_kw["dashes"] = dashes
+        ax.plot(xs_n, ys_cls, **plot_kw)
 
-    fig, axes = plt.subplots(2, 2, figsize=(11.2, 8.2))
-    fig.subplots_adjust(hspace=0.38, wspace=0.28)
-
-    # (a) Variable scaling
-    ax = axes[0, 0]
-    var_palette = {lbl: col for lbl, _, _, col in var_specs}
-    cns.lineplot(
-        data=var_df,
-        x="n",
-        y="Vars",
-        hue="Series",
-        hue_order=[s[0] for s in var_specs],
-        palette=var_palette,
-        estimator=None,
-        errorbar=None,
-        lw=1.6,
-        ax=ax,
-    )
-    ax.axvline(400, color="#666666", ls=":", lw=1.0)
-    ax.axvspan(400, 1020, color="#f2f3f4", alpha=0.55, zorder=0)
-    ax.text(425, 2.2e4, "Phân khúc Rất lớn\n($n \\geq 400$, trần SAT 5 GiB)", fontsize=7.4, color="#555555")
-    ax.set_yscale("log")
-    ax.set_xlim(20, 1020)
-    ax.set_ylim(6e2, 1.2e7)
-    ax.set_xlabel("Số đỉnh $n$")
-    ax.set_ylabel("Tổng số biến CNF (log)")
-    ax.set_title("(a) Không gian biến CNF trên toàn dải $n \\in [30, 992]$", loc="left")
-    ax.annotate("3,93M (Seq)", xy=(992, 3933280), xytext=(690, 6.2e6), fontsize=7.5,
-                color=PAL["red"], fontweight="bold",
-                arrowprops=dict(arrowstyle="->", color=PAL["red"], lw=0.85))
-    ax.annotate("984k ($n^2$)", xy=(992, 984064), xytext=(690, 2.0e5), fontsize=7.5,
-                color="#222222", arrowprops=dict(arrowstyle="->", color="#222222", lw=0.85))
-    ax.legend(loc="lower right", fontsize=6.9, title=None)
-
-    # (b) 1-step clause scaling
-    ax = axes[0, 1]
-    cls_palette = {lbl: col for lbl, _, _, col in cls_specs}
-    cns.lineplot(
-        data=cls_df,
-        x="n",
-        y="Clauses",
-        hue="Series",
-        hue_order=[s[0] for s in cls_specs],
-        palette=cls_palette,
-        estimator=None,
-        errorbar=None,
-        lw=1.5,
-        ax=ax,
-    )
-    ax.axhline(1e8, color=PAL["red"], ls="--", lw=1.0, alpha=0.8)
+    ax.axvspan(400, 1040, color="#F2F4F7", alpha=0.65, zorder=0)
+    ax.axvline(400, color="#7F8C8D", ls="--", lw=0.9)
+    ax.axhline(1e8, color=PAL["crimson"], ls=":", lw=1.05)
     ax.text(
-        28,
-        2.1e8,
-        "Ngưỡng áp lực bộ nhớ (~$10^8$ MĐ)",
-        fontsize=7.2,
-        color=PAL["red"],
-        bbox=dict(boxstyle="round,pad=0.18", fc="white", ec="none", alpha=0.85),
+        1010,
+        1.30e8,
+        "Memory pressure threshold (~$10^8$)",
+        ha="right",
+        fontsize=7.0,
+        fontweight="bold",
+        color=PAL["crimson"],
     )
-    ax.axvline(400, color="#666666", ls=":", lw=1.0)
-    ax.axvspan(400, 1020, color="#f2f3f4", alpha=0.55, zorder=0)
     ax.set_yscale("log")
-    ax.set_xlim(20, 1020)
-    ax.set_ylim(1.2e4, 4.5e10)
-    ax.set_xlabel("Số đỉnh $n$")
-    ax.set_ylabel("Tổng mệnh đề 1 bước $k$ (log)")
-    ax.set_title("(b) Số mệnh đề cho 1 bước kiểm tra $k$ ($72$ ma trận)", loc="left")
+    ax.set_xlim(15, 1030)
+    ax.set_ylim(1.2e4, 7.5e10)
+    ax.set_xlabel("Number of vertices $n$")
+    ax.set_ylabel("1-step CNF clauses (log)")
+    ax.set_title("(a) CNF Clause Scaling Across 3 AMOs ($n \\in [30, 992]$)", loc="left")
     ax.annotate(
-        "8,18B (dwt_992)",
+        "8.18B",
         xy=(992, 8.18e9),
-        xytext=(550, 1.35e10),
-        fontsize=7.4,
-        color="#222222",
+        xytext=(785, 1.4e10),
+        fontsize=7.6,
         fontweight="bold",
-        arrowprops=dict(arrowstyle="->", color="#222222", lw=0.85),
+        color=PAL["slate"],
+        arrowprops=dict(arrowstyle="->", color=PAL["slate"], lw=0.9),
     )
     ax.annotate(
-        "39,9M (205,1×)",
+        "39.9M (205.1×)\n(Seq ≈ 2-Prod)",
         xy=(992, 3.99e7),
-        xytext=(575, 2.2e6),
-        fontsize=7.4,
-        color=PAL["green"],
+        xytext=(645, 2.0e6),
+        fontsize=7.3,
         fontweight="bold",
+        color=PAL["green"],
         arrowprops=dict(arrowstyle="->", color=PAL["green"], lw=0.9),
     )
     ax.annotate(
-        "3,03M (63,9×)",
+        "3.03M (63.9×)",
         xy=(361, 3.03e6),
-        xytext=(150, 1.4e5),
+        xytext=(165, 1.75e5),
         fontsize=7.4,
-        color=PAL["green"],
         fontweight="bold",
-        arrowprops=dict(arrowstyle="->", color=PAL["green"], lw=0.85),
+        color=PAL["green"],
+        arrowprops=dict(arrowstyle="->", color=PAL["green"], lw=0.9),
     )
-    ax.legend(loc="lower right", fontsize=6.7, title=None)
+    ax.legend(loc="upper left", fontsize=6.7, frameon=True, handlelength=2.8, title=None)
 
-    # (c) Base vs Edge clause anatomy at dwt_361 (grouped bars via cns.barplot)
-    ax = axes[1, 0]
-    amo_labels = ["Pairwise", "Binary", "Comm.", "Seq.", "Product"]
-    amo_keys = ["pairwise", "binary", "commander", "sequential", "product"]
-    pw_base, pw_edge, ord_base, ord_edge = [], [], [], []
-    for key in amo_keys:
-        _, pb, pe, _ = compute_cnf_step_size(361, 1296, 24, "pairwise", key)
-        _, ob, oe, _ = compute_cnf_step_size(361, 1296, 24, "order", key)
-        pw_base.append(pb / 1e6)
-        pw_edge.append(pe / 1e6)
-        ord_base.append(ob / 1e6)
-        ord_edge.append(oe / 1e6)
+    # (b) & (c) 3-AMO runtime paradox & crossover across order-inc and order-iter on 4 OPT small matrices
+    amo_disp = {"pairwise": "Pairwise", "sequential": "Sequential", "product": "2-Product"}
+    amo_pal = {"Pairwise": PAL["blue"], "Sequential": PAL["orange"], "2-Product": PAL["green"]}
+    amo_seq = ["Pairwise", "Sequential", "2-Product"]
+    small_order = ["pores_1", "bcspwr01", "will57", "steam3"]
+    x_labels = [f"{inst}\n(n={int(inst_n_map[inst])})" for inst in small_order]
 
-    anat_df = pd.DataFrame({
-        "AMO": amo_labels * 2,
-        "Mô hình": ["Pairwise Encoding"] * 5 + ["Order Encoding"] * 5,
-        "Triệu mệnh đề": [b + e for b, e in zip(pw_base, pw_edge)]
-        + [b + e for b, e in zip(ord_base, ord_edge)],
-    })
-    cns.barplot(
-        data=anat_df,
-        x="AMO",
-        y="Triệu mệnh đề",
-        hue="Mô hình",
-        palette={"Pairwise Encoding": PAL["coral"], "Order Encoding": PAL["green"]},
-        ax=ax,
-    )
-    # Overlay base-clause proportion hatching/annotation
-    for idx_b, (p_tot, o_tot) in enumerate(
-        zip(
-            [b + e for b, e in zip(pw_base, pw_edge)],
-            [b + e for b, e in zip(ord_base, ord_edge)],
-        )
-    ):
-        ax.text(idx_b - 0.20, p_tot * 1.15, f"{p_tot:.1f}M", ha="center", va="bottom", fontsize=7.3, fontweight="bold", color="#9a2b1c")
-        ax.text(idx_b + 0.20, o_tot * 1.15, f"{o_tot:.1f}M", ha="center", va="bottom", fontsize=7.3, fontweight="bold", color="#0d664b")
-    ax.set_yscale("log")
-    ax.set_ylim(1, 700)
-    ax.set_xlabel("Kỹ thuật phân rã AMO")
-    ax.set_ylabel("Triệu mệnh đề tại dwt_361 (log)")
-    ax.set_title("(c) Tổng mệnh đề tại dwt_361 (Cạnh PW=146,7M vs Ord=1,74M)", loc="left")
-    ax.legend(loc="upper right", fontsize=7.8, title=None)
-
-    # (d) 5-AMO Size-Speed paradox on pores_1 (cns.barplot)
-    ax = axes[1, 1]
-    if not ablation_df.empty:
-        ab = ablation_df.sort_values("Runtime_s").copy()
-        name_map = {
-            "pairwise": "Pairwise",
-            "sequential": "Sequential Counter",
-            "commander": "Commander (g=3)",
-            "product": "2-Product",
-            "binary": "Binary (Bitwise)",
-        }
-        ab["Label"] = ab["AMO_Method"].map(name_map)
+    gs_right = gs[0, 1].subgridspec(2, 1, hspace=0.45)
+    right_specs = [
+        (0, "order-inc", "(b) 3-AMO Runtime on order-inc (4 OPT Instances)", True),
+        (1, "order-iter", "(c) 3-AMO Runtime on order-iter (4 OPT Instances)", False),
+    ]
+    for row_idx, solver_name, title_txt, show_leg in right_specs:
+        ax_r = fig.add_subplot(gs_right[row_idx, 0])
+        sub_s = df[df["Solver"].eq(solver_name) & df["Instance"].isin(small_order)]
+        d_rows = []
+        min_rt = {}
+        for inst, xl in zip(small_order, x_labels):
+            rts = []
+            for amo_k in AMO_METHODS:
+                row_m = sub_s.loc[sub_s["Instance"].eq(inst) & sub_s["AMO_Method"].eq(amo_k)].iloc[0]
+                rt_val = min(float(row_m["Runtime_s"]), 600.0)
+                st_val = str(row_m["Status"])
+                rts.append(rt_val)
+                d_rows.append({
+                    "Instance": xl,
+                    "AMO": amo_disp[amo_k],
+                    "Runtime (s)": rt_val,
+                    "Status": st_val,
+                })
+            min_rt[xl] = min(rts)
+        d_df = pd.DataFrame(d_rows)
         cns.barplot(
-            data=ab,
-            x="Runtime_s",
-            y="Label",
-            order=ab["Label"].tolist(),
-            hue="Label",
-            palette=[PAL["blue"], PAL["orange"], PAL["purple"], PAL["green"], PAL["red"]],
-            legend=False,
-            ax=ax,
+            data=d_df,
+            x="Instance",
+            y="Runtime (s)",
+            hue="AMO",
+            order=x_labels,
+            hue_order=amo_seq,
+            palette=amo_pal,
+            ax=ax_r,
         )
-        for idx_r, r in enumerate(ab.itertuples(index=False)):
-            ax.text(
-                r.Runtime_s + 0.9,
-                idx_r,
-                f"{r.Runtime_s:.2f}s ({int(r.Clauses):,} MĐ)",
-                va="center",
-                ha="left",
-                fontsize=7.6,
-            )
-        ax.set_xlim(0, 74)
-    ax.set_xlabel("Thời gian chứng minh OPT (giây) — order-inc")
-    ax.set_ylabel("")
-    ax.set_title("(d) Nghịch lý Kích thước–Tốc độ trên pores_1 ($B^* = 7$)", loc="left")
+        if ax_r.get_legend() is not None:
+            ax_r.get_legend().remove()
 
-    save_figure(fig, fig_dir, "fig2_formula_scaling", close=not show)
+        for idx_c, container in enumerate(ax_r.containers):
+            amo_lbl = amo_seq[idx_c]
+            for idx_i, bar in enumerate(container):
+                bar.set_edgecolor("#444444")
+                bar.set_linewidth(0.35)
+                h_val = bar.get_height()
+                xl_i = x_labels[idx_i]
+                st_i = d_df.loc[d_df["Instance"].eq(xl_i) & d_df["AMO"].eq(amo_lbl), "Status"].iloc[0]
+                is_fastest = np.isclose(h_val, min_rt[xl_i], rtol=0.0, atol=1e-6) and st_i == "OPTIMAL"
+                if st_i != "OPTIMAL":
+                    txt = "600s\n(TO)"
+                    y_pos, va_pos, col_txt, fw, fs_txt, box_kw = h_val * 1.12, "bottom", PAL["crimson"], "bold", 6.8, None
+                elif h_val >= 450.0:
+                    txt = f"{h_val:.1f}s"
+                    y_pos, va_pos, col_txt, fw, fs_txt = h_val * 0.82, "top", "#FFFFFF", "bold", 5.8
+                    box_kw = dict(boxstyle="round,pad=0.08", facecolor=bar.get_facecolor(), edgecolor="none")
+                else:
+                    txt = f"{h_val:.1f}s"
+                    y_pos, va_pos, col_txt, fw, fs_txt, box_kw = (
+                        h_val * 1.12,
+                        "bottom",
+                        "#222222",
+                        "bold" if is_fastest else "normal",
+                        6.8,
+                        None,
+                    )
+                ax_r.text(
+                    bar.get_x() + bar.get_width() / 2.0,
+                    y_pos,
+                    txt,
+                    ha="center",
+                    va=va_pos,
+                    fontsize=fs_txt,
+                    fontweight=fw,
+                    color=col_txt,
+                    bbox=box_kw,
+                )
+        ax_r.axhline(600, color=PAL["crimson"], ls="--", lw=0.95)
+        ax_r.text(3.42, 670, "Tmax = 600s", ha="right", va="bottom", fontsize=7.0, fontweight="bold", color=PAL["crimson"])
+        ax_r.set_yscale("log")
+        ax_r.set_ylim(4.0, 2600)
+        ax_r.set_xlabel("")
+        ax_r.set_ylabel("Runtime (s, log)")
+        ax_r.set_title(title_txt, loc="left")
+        if show_leg:
+            ax_r.legend(
+                handles=[Patch(facecolor=amo_pal[lbl], edgecolor="#444444", linewidth=0.35, label=lbl) for lbl in amo_seq],
+                loc="upper left",
+                fontsize=6.9,
+                ncol=3,
+                frameon=True,
+                title=None,
+            )
+
+    save_figure(fig, fig_dir, "fig_rq1_cnf_speed", close=not show)
     return fig
 
 
-# =============================================================================
-# FIGURE 3 (RQ2): 12 SAT CONFIGS COMPARISON ACROSS ALL 72 MATRICES
-# =============================================================================
+def plot_fig_rq2_memory_5gib(
+    df: pd.DataFrame, tab_vl: pd.DataFrame, fig_dir: Path, show: bool = False
+) -> plt.Figure:
+    """RQ2 (3-panel): Log clause accumulation, 5 GiB within-limit execution bars, and 32-matrix size boundary map."""
+    fig = cns.figure(width=11.6, height=7.6, unit="in")
+    gs = fig.add_gridspec(2, 2, height_ratios=[1.0, 1.08], width_ratios=[1.0, 1.06], hspace=0.47, wspace=0.38)
 
-def plot_fig3_sat_variants(
+    # (a) Direct apples-to-apples Incremental vs Iterative clauses (fixed Order + 2-Product)
+    ax_a = fig.add_subplot(gs[0, 0])
+    rep_insts = ["will57", "bcsstk04", "ash292", "dwt_361", "bcsstk06", "bcsstm07"]
+    bar_rows = []
+    pair_meta = []
+    sub_prod = df[df["Config"].isin(["order-inc/product", "order-iter/product"])].set_index(["Instance", "Config"])
+    for inst in rep_insts:
+        r_inc = sub_prod.loc[(inst, "order-inc/product")]
+        r_itr = sub_prod.loc[(inst, "order-iter/product")]
+        cl_inc = float(r_inc["Clauses"])
+        cl_itr = float(r_itr["Clauses"])
+        it_inc = int(r_inc["Iterations"])
+        it_itr = int(r_itr["Iterations"])
+        st_inc = str(r_inc["Status"])
+        n_val = int(r_inc["n"])
+        xl = f"{inst}\n(n={n_val})\n{it_inc}{'*' if st_inc == 'MEM_LIMIT' else ''} vs {it_itr}r"
+        bar_rows.append({"Instance": xl, "Mode": "Order-Inc (2-Product)", "Clauses": cl_inc})
+        bar_rows.append({"Instance": xl, "Mode": "Order-Iter (2-Product)", "Clauses": cl_itr})
+        pair_meta.append((xl, cl_inc, cl_itr, st_inc))
+
+    bar_df = pd.DataFrame(bar_rows)
+    mode_pal_a = {"Order-Inc (2-Product)": PAL["orange"], "Order-Iter (2-Product)": PAL["green"]}
+    cns.barplot(
+        data=bar_df,
+        x="Instance",
+        y="Clauses",
+        hue="Mode",
+        order=[p[0] for p in pair_meta],
+        hue_order=["Order-Inc (2-Product)", "Order-Iter (2-Product)"],
+        palette=mode_pal_a,
+        ax=ax_a,
+    )
+    if ax_a.get_legend() is not None:
+        ax_a.get_legend().remove()
+
+    def _fmt_cl(val: float) -> str:
+        if val >= 1e6:
+            return f"{val / 1e6:.2f}M" if val < 1e7 else f"{val / 1e6:.1f}M"
+        return f"{val / 1e3:.0f}k"
+
+    for container in ax_a.containers:
+        for bar in container:
+            bar.set_edgecolor("#444444")
+            bar.set_linewidth(0.35)
+            h_v = bar.get_height()
+            ax_a.text(
+                bar.get_x() + bar.get_width() / 2.0,
+                h_v * 1.10,
+                _fmt_cl(h_v),
+                ha="center",
+                va="bottom",
+                fontsize=6.0,
+                color="#222222",
+            )
+    for x_i, (_, cl_inc, cl_itr, st_inc) in enumerate(pair_meta):
+        ratio = cl_inc / cl_itr
+        badge = f"{ratio:.1f}×\nMEM*" if st_inc == "MEM_LIMIT" else f"{ratio:.1f}×"
+        y_top = max(cl_inc, cl_itr) * 1.85
+        ax_a.text(
+            x_i,
+            y_top,
+            badge,
+            ha="center",
+            va="bottom",
+            fontsize=6.5,
+            fontweight="bold",
+            color=PAL["crimson"] if (st_inc == "MEM_LIMIT" or ratio >= 5.0) else "#333333",
+        )
+    ax_a.set_yscale("log")
+    ax_a.set_ylim(2.5e4, 2.2e8)
+    ax_a.set_xlabel("Instance (size $n$ and Inc vs Iter rounds)")
+    ax_a.set_ylabel("Logged CNF clauses (log)")
+    ax_a.tick_params(axis="x", labelsize=6.2)
+    ax_a.set_title("(a) Clause Accumulation (Order+2-Product): Inc vs Iter", loc="left")
+    ax_a.legend(
+        handles=[
+            Patch(facecolor=PAL["orange"], edgecolor="#444444", linewidth=0.35, label="Incremental (accumulated across rounds)"),
+            Patch(facecolor=PAL["green"], edgecolor="#444444", linewidth=0.35, label="Iterative (rebuilt cleanly per round)"),
+        ],
+        loc="upper left",
+        fontsize=6.5,
+        ncol=1,
+        frameon=True,
+        title=None,
+    )
+
+    # (b) Horizontal stacked bars: within 5 GiB vs. MEM_LIMIT on 30 Very Large matrices
+    ax_b = fig.add_subplot(gs[0, 1])
+    vl_sat = tab_vl.set_index("Config").loc[SAT_CONFIGS_ORDER].reset_index()
+    vl_sat["Label"] = vl_sat["Config"].map(DISPLAY_NAMES)
+    y_pos = np.arange(len(vl_sat))
+    run_vals = vl_sat["Ran_In_5GiB"].to_numpy(int)
+    mem_vals = vl_sat["MEM_LIMIT"].to_numpy(int)
+
+    ax_b.barh(
+        y_pos,
+        run_vals,
+        height=0.68,
+        color=PAL["green"],
+        edgecolor="#444444",
+        linewidth=0.35,
+        label="Within 5 GiB",
+    )
+    ax_b.barh(
+        y_pos,
+        mem_vals,
+        left=run_vals,
+        height=0.68,
+        color=PAL["crimson"],
+        alpha=0.82,
+        edgecolor="#444444",
+        linewidth=0.35,
+        label="MEM_LIMIT (5 GiB)",
+    )
+    ax_b.axhline(5.5, color="#333333", ls="--", lw=0.9)
+    for idx_r, (rv, mv) in enumerate(zip(run_vals, mem_vals)):
+        if rv >= 4:
+            ax_b.text(rv / 2.0, idx_r, f"{rv}", ha="center", va="center", fontsize=6.8, fontweight="bold", color="#FFFFFF")
+        if mv >= 6:
+            ax_b.text(rv + mv / 2.0, idx_r, f"{mv}", ha="center", va="center", fontsize=6.8, fontweight="bold", color="#FFFFFF")
+        ax_b.text(
+            30.9,
+            idx_r,
+            f"{rv:>2d} / {mv:>2d}",
+            ha="left",
+            va="center",
+            fontsize=6.8,
+            fontweight="bold" if rv >= 12 else "normal",
+            color=PAL["teal_dark"] if rv >= 12 else "#444444",
+        )
+    ax_b.text(30.9, -0.78, "OK / MEM", ha="left", va="bottom", fontsize=6.6, fontweight="bold", color="#333333")
+    ax_b.set_yticks(y_pos)
+    ax_b.set_yticklabels(vl_sat["Label"], fontsize=7.0)
+    ax_b.set_xlim(0, 38.8)
+    ax_b.set_xticks([0, 5, 10, 15, 20, 25, 30])
+    ax_b.set_ylim(len(vl_sat) - 0.35, -2.1)
+    ax_b.set_xlabel("Number of instances (out of 30 Very Large)")
+    ax_b.set_title("(b) Within 5 GiB vs. MEM_LIMIT (419 ≤ $n$ ≤ 992)", loc="left")
+    ax_b.legend(
+        handles=[
+            Patch(facecolor=PAL["green"], edgecolor="#444444", linewidth=0.35, label="Within 5 GiB"),
+            Patch(facecolor=PAL["crimson"], edgecolor="#444444", linewidth=0.35, alpha=0.82, label="MEM_LIMIT (5 GiB)"),
+        ],
+        loc="upper left",
+        fontsize=6.8,
+        ncol=2,
+        frameon=True,
+        title=None,
+    )
+
+    # (c) Bottom full-width: Empirical memory & boundary map across all 32 heavy matrices (343 <= n <= 992)
+    ax_c = fig.add_subplot(gs[1, :])
+    heavy_df = df[(df["AMO_Method"].ne("")) & (df["n"] >= 343)].copy()
+    inst_meta = (
+        heavy_df.drop_duplicates("Instance")[["Instance", "n"]]
+        .sort_values(["n", "Instance"])
+        .reset_index(drop=True)
+    )
+    inst_list = inst_meta["Instance"].tolist()
+    n_list = inst_meta["n"].astype(int).tolist()
+    x_ticks_lbl = [f"{inst} ({n_val})" for inst, n_val in zip(inst_list, n_list)]
+
+    grid = np.zeros((len(SAT_CONFIGS_ORDER), len(inst_list)), dtype=int)
+    oom_cells = []
+    mem_beat_cells = []
+    lookup = heavy_df.set_index(["Config", "Instance"])
+    for r_idx, cfg in enumerate(SAT_CONFIGS_ORDER):
+        for c_idx, inst in enumerate(inst_list):
+            row_c = lookup.loc[(cfg, inst)]
+            st_c = str(row_c["Status"])
+            beat_c = bool(row_c["Beat_RCM_bool"])
+            if st_c == "ERROR":
+                grid[r_idx, c_idx] = 3
+                oom_cells.append((c_idx, r_idx))
+            elif st_c == "MEM_LIMIT":
+                grid[r_idx, c_idx] = 2
+                if beat_c:
+                    mem_beat_cells.append((c_idx, r_idx))
+            elif beat_c:
+                grid[r_idx, c_idx] = 0
+            else:
+                grid[r_idx, c_idx] = 1
+
+    cmap_c = ListedColormap([PAL["green"], "#6BAED6", "#F2C6C2", PAL["crimson"]])
+    norm_c = BoundaryNorm([-0.5, 0.5, 1.5, 2.5, 3.5], 4)
+    ax_c.imshow(grid, aspect="auto", cmap=cmap_c, norm=norm_c, interpolation="nearest")
+    ax_c.grid(False)
+    ax_c.set_xticks(np.arange(len(inst_list)))
+    ax_c.set_xticklabels(x_ticks_lbl, rotation=52, ha="right", fontsize=6.4)
+    ax_c.set_yticks(np.arange(len(SAT_CONFIGS_ORDER)))
+    ax_c.set_yticklabels([DISPLAY_NAMES[c] for c in SAT_CONFIGS_ORDER], fontsize=6.9)
+    ax_c.set_xticks(np.arange(-0.5, len(inst_list), 1), minor=True)
+    ax_c.set_yticks(np.arange(-0.5, len(SAT_CONFIGS_ORDER), 1), minor=True)
+    ax_c.grid(which="minor", color="#FFFFFF", linestyle="-", linewidth=0.95)
+    ax_c.tick_params(which="minor", bottom=False, left=False)
+
+    for cx, cy in oom_cells:
+        ax_c.text(cx, cy, "×", ha="center", va="center", fontsize=8.8, fontweight="bold", color="#FFFFFF")
+    for cx, cy in mem_beat_cells:
+        ax_c.text(cx, cy, "★", ha="center", va="center", fontsize=7.6, fontweight="bold", color=PAL["teal_dark"])
+
+    # Dividers: Order vs Pairwise (y=5.5), n=400 (x=1.5), n~=700 (x=14.5)
+    ax_c.axhline(5.5, color="#222222", ls="--", lw=1.1)
+    ax_c.axvline(1.5, color="#222222", ls="--", lw=1.15)
+    ax_c.axvline(14.5, color="#222222", ls="--", lw=1.15)
+
+    ax_c.text(0.5, -0.82, "16 GB RAM\n(6 OOMs)", ha="center", va="bottom", fontsize=6.7, fontweight="bold", color=PAL["crimson"])
+    ax_c.text(
+        8.0,
+        -0.82,
+        "Extended range 419 ≤ n ≤ 685 (12–13/13 Order+Seq/Prod within 5 GiB)",
+        ha="center",
+        va="bottom",
+        fontsize=6.8,
+        fontweight="bold",
+        color=PAL["teal_dark"],
+    )
+    ax_c.text(
+        23.0,
+        -0.82,
+        "Beyond n ≈ 700 boundary (only 3 bp_* stay within 5 GiB, Order-Inc/Prod)",
+        ha="center",
+        va="bottom",
+        fontsize=6.8,
+        fontweight="bold",
+        color="#555555",
+    )
+
+    ax_c.set_title("(c) Empirical Status Map by Size $n$ Across 32 Heavy Instances (343 ≤ $n$ ≤ 992)", loc="left", pad=28)
+    leg_c = [
+        Patch(facecolor=PAL["green"], edgecolor="#444444", linewidth=0.35, label="Within limit & Beat RCM"),
+        Patch(facecolor="#6BAED6", edgecolor="#444444", linewidth=0.35, label="Within limit (TIMEOUT)"),
+        Patch(facecolor="#F2C6C2", edgecolor="#444444", linewidth=0.35, label="Exceeded MEM_LIMIT (5 GiB)"),
+        Patch(facecolor=PAL["crimson"], edgecolor="#444444", linewidth=0.35, label="16 GB OOM Error (×, Pairwise only)"),
+        Patch(facecolor="#F2C6C2", edgecolor="#444444", linewidth=0.35, label="★ Beat RCM before MEM_LIMIT"),
+    ]
+    ax_c.legend(
+        handles=leg_c,
+        loc="upper center",
+        bbox_to_anchor=(0.5, -0.34),
+        fontsize=6.8,
+        ncol=3,
+        frameon=True,
+        title=None,
+    )
+
+    save_figure(fig, fig_dir, "fig_rq2_memory_5gib", close=not show)
+    return fig
+
+
+def plot_fig_rq3_sat_iter_vs_inc(
     df: pd.DataFrame, tab4: pd.DataFrame, fig_dir: Path, show: bool = False
 ) -> plt.Figure:
-    """Figure 3 (RQ2): SAT variants coverage (72), OPT speedup, H2H, Iter->Inc."""
-    fig, axes = plt.subplots(2, 2, figsize=(11.6, 8.8))
-    fig.subplots_adjust(hspace=0.36, wspace=0.30)
+    """RQ3 Part A (1x2): Head-to-head EffBW wins (Iterative vs. Incremental across 12 SAT configs) and OPT proof time (Sequential AMO)."""
+    del tab4
+    fig = cns.figure(width=11.8, height=4.5, unit="in")
+    gs = fig.add_gridspec(1, 2, width_ratios=[0.95, 1.15], wspace=0.24)
 
-    # (a) Coverage of 12 SAT configs across ALL 72 matrices
-    ax = axes[0, 0]
-    cov_rows = []
-    y_labels = [DISPLAY_NAMES[c] for c in SAT_CONFIGS_ORDER]
-    t4_idx = tab4.set_index("Config")
-    for cfg in SAT_CONFIGS_ORDER:
-        lbl = DISPLAY_NAMES[cfg]
-        cov_rows.append({"Config": lbl, "Chỉ số": "Cải thiện RCM", "Số bài": int(t4_idx.loc[cfg, "BeatRCM"])})
-        cov_rows.append({"Config": lbl, "Chỉ số": "Đạt Paper Best (Eff)", "Số bài": int(t4_idx.loc[cfg, "MatchBest"])})
-        cov_rows.append({"Config": lbl, "Chỉ số": "Chứng minh OPTIMAL", "Số bài": int(t4_idx.loc[cfg, "OPT"])})
-    cov_df = pd.DataFrame(cov_rows)
+    # (a) Head-to-head strict EffBW (EffGap) wins: Iterative vs Incremental across 6 (Encoding, AMO) groups
+    ax = fig.add_subplot(gs[0, 0])
+    groups = [
+        ("Order+Seq", "order", "sequential"),
+        ("Order+Prod", "order", "product"),
+        ("Order+PW", "order", "pairwise"),
+        ("PW+PW", "pairwise", "pairwise"),
+        ("PW+Seq", "pairwise", "sequential"),
+        ("PW+Prod", "pairwise", "product"),
+    ]
+    pair_rows = []
+    order_iter = order_inc = pw_iter = pw_inc = 0
+    for g_lbl, enc, amo in groups:
+        di = df[df["Config"].eq(f"{enc}-iter/{amo}")].set_index("Instance")
+        dn = df[df["Config"].eq(f"{enc}-inc/{amo}")].set_index("Instance")
+        iter_wins = int((di["EffGap"] < dn["EffGap"]).sum())
+        inc_wins = int((dn["EffGap"] < di["EffGap"]).sum())
+        if enc == "order":
+            order_iter += iter_wins
+            order_inc += inc_wins
+        else:
+            pw_iter += iter_wins
+            pw_inc += inc_wins
+        pair_rows.append({"Group": g_lbl, "Mode": "Iterative better", "Wins": iter_wins})
+        pair_rows.append({"Group": g_lbl, "Mode": "Incremental better", "Wins": inc_wins})
+    pair_df = pd.DataFrame(pair_rows)
+    mode_pal = {"Iterative better": PAL["green"], "Incremental better": PAL["orange"]}
     cns.barplot(
-        data=cov_df,
-        x="Số bài",
-        y="Config",
-        hue="Chỉ số",
-        order=y_labels,
-        palette={"Cải thiện RCM": PAL["gold"], "Đạt Paper Best (Eff)": PAL["blue"], "Chứng minh OPTIMAL": PAL["green"]},
+        data=pair_df,
+        x="Group",
+        y="Wins",
+        hue="Mode",
+        order=[g[0] for g in groups],
+        hue_order=["Iterative better", "Incremental better"],
+        palette=mode_pal,
         ax=ax,
     )
     for container in ax.containers:
-        ax.bar_label(container, fmt="%d", padding=2, fontsize=6.8)
-    ax.set_xlim(0, 39)
-    ax.set_xlabel("Số ma trận (trên trọn bộ 72 ma trận)")
-    ax.set_ylabel("")
-    ax.set_title("(a) Độ phủ 12 cấu hình SAT trên 72 ma trận", loc="left")
-    ax.legend(loc="lower right", fontsize=7.2, title=None)
+        for bar in container:
+            bar.set_edgecolor("#444444")
+            bar.set_linewidth(0.35)
+        ax.bar_label(container, fmt="%d", padding=2, fontsize=7.3, color="#222222")
+    ax.axvline(2.5, color="#555555", ls="--", lw=0.85)
+    ax.text(
+        1.0,
+        13.7,
+        f"Order total: {order_iter}–{order_inc}",
+        ha="center",
+        va="center",
+        fontsize=7.1,
+        fontweight="bold",
+        color=PAL["teal_dark"],
+        bbox=dict(boxstyle="round,pad=0.22", facecolor="#E8F8F5", edgecolor=PAL["teal_dark"], lw=0.6),
+    )
+    ax.text(
+        4.0,
+        13.7,
+        f"Pairwise total: {pw_iter}–{pw_inc}",
+        ha="center",
+        va="center",
+        fontsize=7.1,
+        fontweight="bold",
+        color="#444444",
+        bbox=dict(boxstyle="round,pad=0.22", facecolor="#F4F6F7", edgecolor="#7F8C8D", lw=0.6),
+    )
+    ax.set_ylim(0, 17.5)
+    ax.set_xlabel("")
+    ax.set_ylabel("Instances with strictly lower EffBW")
+    ax.tick_params(axis="x", rotation=16, labelsize=7.6)
+    ax.set_title("(a) Head-to-Head EffBW Wins: Iter vs. Inc (72 Instances)", loc="left")
+    ax.legend(
+        handles=[Patch(facecolor=mode_pal[k], edgecolor="#444444", linewidth=0.35, label=k) for k in mode_pal],
+        loc="upper center",
+        fontsize=7.2,
+        ncol=2,
+        frameon=True,
+        title=None,
+    )
 
-    # (b) OPT proof speedup on the 4 shared OPT matrices
-    ax = axes[0, 1]
+    # (b) OPT proof time fixing Sequential AMO: Order vs Pairwise & Iter vs Inc
+    ax = fig.add_subplot(gs[0, 1])
     shared4 = ["pores_1", "bcspwr01", "will57", "steam3"]
-    sel_cfgs = [
-        ("order-inc/sequential", "Order-Inc (Seq)", PAL["blue"]),
-        ("order-iter/product", "Order-Iter (Prod)", PAL["green"]),
-        ("pairwise-inc/sequential", "Pairwise-Inc (Seq)", PAL["orange"]),
-        ("pairwise-iter/pairwise", "Pairwise-Iter (PW)", PAL["red"]),
+    seq_cfgs = [
+        ("order-iter/sequential", "Order-Iter (Seq)", PAL["orange"]),
+        ("order-inc/sequential", "Order-Inc (Seq)", PAL["vermilion"]),
+        ("pairwise-iter/sequential", "PW-Iter (Seq)", PAL["sky"]),
+        ("pairwise-inc/sequential", "PW-Inc (Seq)", PAL["blue"]),
     ]
     sp_rows = []
     for inst in shared4:
-        for cfg, lbl, _ in sel_cfgs:
-            val = float(
-                df.loc[df["Instance"].eq(inst) & df["Config"].eq(cfg), "Runtime_s"].iloc[0]
-            )
-            sp_rows.append({"Instance": inst, "Cấu hình": lbl, "Thời gian (s)": val})
+        for cfg, lbl, _ in seq_cfgs:
+            r = df.loc[df["Instance"].eq(inst) & df["Config"].eq(cfg)].iloc[0]
+            sp_rows.append({
+                "Instance": f"{inst}\n(n={int(r['n'])})",
+                "Config": lbl,
+                "Runtime (s)": min(float(r["Runtime_s"]), 600.0),
+                "Status": str(r["Status"]),
+                "Iterations": int(r["Iterations"]),
+            })
     sp_df = pd.DataFrame(sp_rows)
+    x_ord = [f"{inst}\n(n={int(df.loc[df['Instance'].eq(inst), 'n'].iloc[0])})" for inst in shared4]
     cns.barplot(
         data=sp_df,
         x="Instance",
-        y="Thời gian (s)",
-        hue="Cấu hình",
-        order=shared4,
-        palette={lbl: col for _, lbl, col in sel_cfgs},
+        y="Runtime (s)",
+        hue="Config",
+        order=x_ord,
+        hue_order=[lbl for _, lbl, _ in seq_cfgs],
+        palette={lbl: col for _, lbl, col in seq_cfgs},
         ax=ax,
     )
-    for container in ax.containers:
-        ax.bar_label(container, fmt="%.0f", padding=1.5, fontsize=6.8)
-    ax.axhline(600, color=PAL["red"], ls="--", lw=1.0, alpha=0.7)
-    ax.text(3.38, 610, "$T_{\\max}=600$s", ha="right", va="bottom", fontsize=7.3, color=PAL["red"])
-    ax.set_ylim(0, 680)
-    ax.set_xlabel("")
-    ax.set_ylabel("Thời gian chứng minh OPT (giây)")
-    ax.set_title("(b) Tăng tốc chứng minh OPT (5,5× – 15,2×)", loc="left")
-    ax.legend(loc="upper left", fontsize=7.2, ncol=2, title=None)
-
-    # (c) Head-to-head EffBW: Order vs Pairwise across all 432 paired runs (72 x 3 x 2)
-    ax = axes[1, 0]
-    h2h_rows = []
-    counts = {}
-    for mode, m_lbl in (("iter", "Iterative"), ("inc", "Incremental")):
-        w = t = l = 0
-        for amo in AMO_METHODS:
-            o = df[df["Config"].eq(f"order-{mode}/{amo}")].set_index("Instance")["Eff_Bandwidth"]
-            p = df[df["Config"].eq(f"pairwise-{mode}/{amo}")].set_index("Instance")["Eff_Bandwidth"]
-            w += int((o < p).sum())
-            t += int((o == p).sum())
-            l += int((o > p).sum())
-            for inst in o.index:
-                h2h_rows.append({
-                    "Instance": inst,
-                    "Mode": m_lbl,
-                    "Pairwise_EffBW": float(p.loc[inst]),
-                    "Order_EffBW": float(o.loc[inst]),
-                })
-        counts[mode] = (w, t, l)
-    h2h_df = pd.DataFrame(h2h_rows)
-    lim_max = 560
-    ax.plot([0, lim_max], [0, lim_max], ls="--", color="#555555", lw=1.0, zorder=1)
-    ax.fill_between([0, lim_max], [0, 0], [0, lim_max], color=PAL["green"], alpha=0.06, zorder=0)
-    cns.scatterplot(
-        data=h2h_df,
-        x="Pairwise_EffBW",
-        y="Order_EffBW",
-        hue="Mode",
-        palette={"Iterative": PAL["blue"], "Incremental": PAL["orange"]},
-        s=22,
-        alpha=0.72,
-        ax=ax,
-    )
-    # Highlight notable Order victories across both n<400 and n>=400
-    notes = [
-        ("fs_541_1", 523, 422, (360, 310), "fs_541_1 (422 vs 523)"),
-        ("fs_183_1", 110, 80, (170, 52), "fs_183_1 (80 vs 110)"),
-        ("arc130", 112, 80, (185, 115), "arc130 (80 vs 112)"),
-        ("bcsstm07", 56, 47, (115, 18), "bcsstm07 (47 vs 56)"),
-    ]
-    for _, px, oy, xy_txt, txt in notes:
-        ax.annotate(
-            txt,
-            xy=(px, oy),
-            xytext=xy_txt,
-            fontsize=7.1,
-            arrowprops=dict(arrowstyle="->", color="#444444", lw=0.75),
-        )
-    w_it, t_it, l_it = counts["iter"]
-    w_in, t_in, l_in = counts["inc"]
-    ax.text(
-        18,
-        465,
-        f"Iterative (216 cặp): Ord {w_it} – {t_it} – {l_it} PW\n"
-        f"Incremental (216 cặp): Ord {w_in} – {t_in} – {l_in} PW",
-        fontsize=7.4,
-        bbox=dict(boxstyle="round,pad=0.35", fc="white", ec="#cccccc", alpha=0.95),
-        zorder=6,
-    )
-    ax.set_xlim(0, lim_max)
-    ax.set_ylim(0, lim_max)
-    ax.set_xlabel("Pairwise EffBW (nhỏ hơn là tốt hơn)")
-    ax.set_ylabel("Order EffBW (nhỏ hơn là tốt hơn)")
-    ax.set_title("(c) Đối đầu trực tiếp EffBW trên 432 cặp (72 ma trận)", loc="left")
-    ax.legend(loc="lower right", fontsize=7.5, title=None)
-
-    # (d) Trajectory Iter -> Inc across 72 matrices (AvgIter vs MeanEffGap)
-    ax = axes[1, 1]
-    t4_plot = tab4.copy()
-    t4_plot["Nhóm"] = t4_plot["Solver"].map({
-        "order-iter": "Order-Iter",
-        "order-inc": "Order-Inc",
-        "pairwise-iter": "PW-Iter",
-        "pairwise-inc": "PW-Inc",
-    })
-    cns.scatterplot(
-        data=t4_plot,
-        x="AvgIter",
-        y="MeanEffGap",
-        hue="Nhóm",
-        palette={
-            "Order-Iter": PAL["blue"],
-            "Order-Inc": PAL["teal"],
-            "PW-Iter": PAL["orange"],
-            "PW-Inc": PAL["red"],
-        },
-        s=70,
-        zorder=4,
-        ax=ax,
-    )
-    # Draw Iter -> Inc arrows for each (encoding, AMO) pair
-    for enc in ("order", "pairwise"):
-        for amo in AMO_METHODS:
-            r_it = t4_idx.loc[f"{enc}-iter/{amo}"]
-            r_in = t4_idx.loc[f"{enc}-inc/{amo}"]
-            ax.annotate(
-                "",
-                xy=(r_in["AvgIter"], r_in["MeanEffGap"]),
-                xytext=(r_it["AvgIter"], r_it["MeanEffGap"]),
-                arrowprops=dict(
-                    arrowstyle="->",
-                    color=PAL["blue"] if enc == "order" else PAL["orange"],
-                    lw=1.3,
-                    alpha=0.75,
-                    shrinkA=5,
-                    shrinkB=5,
-                ),
+    for idx_c, container in enumerate(ax.containers):
+        cfg_lbl = seq_cfgs[idx_c][1]
+        for idx_i, bar in enumerate(container):
+            bar.set_edgecolor("#444444")
+            bar.set_linewidth(0.35)
+            h_val = bar.get_height()
+            row_bar = sp_df.loc[sp_df["Instance"].eq(x_ord[idx_i]) & sp_df["Config"].eq(cfg_lbl)].iloc[0]
+            st_i = str(row_bar["Status"])
+            it_i = int(row_bar["Iterations"])
+            if st_i != "OPTIMAL":
+                txt = f"600\n(TO, {it_i}r)"
+            elif h_val < 100:
+                txt = f"{h_val:.1f}\n({it_i}r)"
+            else:
+                txt = f"{h_val:.0f}\n({it_i}r)"
+            ax.text(
+                bar.get_x() + bar.get_width() / 2.0,
+                h_val + 8,
+                txt,
+                ha="center",
+                va="bottom",
+                fontsize=5.8,
+                linespacing=0.95,
+                fontweight="bold" if st_i != "OPTIMAL" else "normal",
+                color=PAL["crimson"] if st_i != "OPTIMAL" else "#222222",
             )
-    # Label key points clearly in open whitespace with arrows (zero overlap)
-    point_notes = [
-        ("order-iter/sequential", (2.85, 47.62), "Order-Iter/Seq (48,12; max 106 it)"),
-        ("order-inc/pairwise", (4.00, 49.02), "Order-Inc/PW\n(48,43; max 75 it)"),
-        ("order-iter/product", (3.68, 49.55), "Order-Iter/Prod\n(48,78; max 113 it)"),
-        ("pairwise-iter/pairwise", (2.05, 48.72), "PW/PW (49,1)"),
-        ("order-inc/sequential", (3.08, 50.10), "Order-Inc/Seq (49,71)"),
-        ("order-inc/product", (1.35, 49.90), "Order-Inc/Prod\n(50,49)"),
-        ("pairwise-iter/product", (2.25, 50.98), "PW/Seq & Prod (50,3–50,8)"),
-    ]
-    for cfg, xy_txt, txt in point_notes:
-        row = t4_idx.loc[cfg]
-        ax.annotate(
-            txt,
-            xy=(row["AvgIter"], row["MeanEffGap"]),
-            xytext=xy_txt,
-            fontsize=6.9,
-            color="#222222",
-            arrowprops=dict(arrowstyle="->", color="#666666", lw=0.75, shrinkA=1, shrinkB=5),
-        )
-    ax.set_xlim(1.25, 4.95)
-    ax.set_ylim(47.35, 51.30)
-    ax.set_xlabel("Số vòng lặp giảm $k$ trung bình (72 ma trận)")
-    ax.set_ylabel("MeanEffGap trên 72 ma trận (thấp hơn tốt hơn)")
-    ax.set_title("(d) Quỹ đạo Iter → Inc: Chiều sâu vòng lặp vs Sai số", loc="left")
-    ax.legend(loc="lower left", fontsize=7.2, ncol=2, title=None)
+    ax.axhline(600, color=PAL["crimson"], ls="--", lw=0.95)
+    ax.text(3.45, 612, "Tmax = 600s", ha="right", va="bottom", fontsize=7.2, fontweight="bold", color=PAL["crimson"])
+    ax.set_ylim(0, 745)
+    ax.set_xlabel("")
+    ax.set_ylabel("OPT proof time (s)")
+    ax.set_title("(b) OPT Proof Time (Sequential AMO): Order vs PW", loc="left")
+    ax.legend(
+        handles=[Patch(facecolor=col, edgecolor="#444444", linewidth=0.35, label=lbl) for _, lbl, col in seq_cfgs],
+        loc="upper left",
+        fontsize=6.8,
+        ncol=2,
+        frameon=True,
+        title=None,
+    )
 
-    save_figure(fig, fig_dir, "fig3_sat_variants_comparison", close=not show)
+    save_figure(fig, fig_dir, "fig_rq3_sat_iter_vs_inc", close=not show)
     return fig
 
 
-# =============================================================================
-# FIGURE 4 (RQ3): MEMORY ACCUMULATION, 72-MATRIX MAP & 5 GiB SURVIVAL
-# =============================================================================
-
-def plot_fig4_scalability_memory(
-    df: pd.DataFrame, tab_vl: pd.DataFrame, fig_dir: Path, show: bool = False
+def plot_fig_rq3_best_sat_vs_cpilp(
+    df: pd.DataFrame, tab_all16: pd.DataFrame, fig_dir: Path, show: bool = False
 ) -> plt.Figure:
-    """Figure 4 (RQ3): Clause accumulation, 72-matrix map, and 5 GiB survival."""
-    fig = cns.figure(width=11.6, height=8.2, unit="in")
-    gs = fig.add_gridspec(2, 2, height_ratios=[1.1, 0.95], hspace=0.40, wspace=0.28)
+    """RQ3 Part B (1x1): OPT Cactus Plot comparing Order-Iter SAT vs 4 CP/ILP baselines (72 matrices)."""
+    del tab_all16
+    fig = cns.figure(width=8.8, height=4.2, unit="in")
+    ax_c = fig.add_subplot(111)
 
-    # (a) Actual logged clause snapshots: Incremental vs Iterative
-    ax = fig.add_subplot(gs[0, 0])
-    sel = [
-        ("pairwise-inc/pairwise", "Pairwise-Inc (PW)", PAL["red"]),
-        ("pairwise-iter/pairwise", "Pairwise-Iter (PW)", PAL["orange"]),
-        ("order-inc/pairwise", "Order-Inc (PW)", PAL["blue"]),
-        ("order-inc/product", "Order-Inc (Product)", PAL["purple"]),
-        ("order-iter/product", "Order-Iter (Product)", PAL["green"]),
-    ]
-    sat_pos = df[df["Config"].isin([s[0] for s in sel]) & df["Clauses"].gt(0)].copy()
-    sat_pos["Series"] = sat_pos["Config"].map({c: lbl for c, lbl, _ in sel})
-    cns.scatterplot(
-        data=sat_pos,
-        x="n",
-        y="Clauses",
-        hue="Series",
-        hue_order=[s[1] for s in sel],
-        palette={lbl: col for _, lbl, col in sel},
-        s=26,
-        alpha=0.80,
-        ax=ax,
-    )
-    ax.set_yscale("log")
-    ax.set_xlim(15, 575)
-    ax.set_ylim(1.5e4, 3.0e8)
-    ax.set_xlabel("Số đỉnh $n$")
-    ax.set_ylabel("Số mệnh đề ghi nhận thực tế (log)")
-    ax.set_title("(a) Tích lũy mệnh đề thực tế: Incremental vs Iterative", loc="left")
-    ax.annotate(
-        "dwt_361: Order-Inc/PW\n56,2M MĐ (5 vòng)",
-        xy=(361, 56196721),
-        xytext=(385, 9.5e7),
-        fontsize=7.2,
-        color=PAL["blue"],
-        fontweight="bold",
-        arrowprops=dict(arrowstyle="->", color=PAL["blue"], lw=0.85),
-    )
-    ax.annotate(
-        "dwt_361: Order-Iter/Prod\n8 vòng, BW=17 (3,07M MĐ)",
-        xy=(361, 3066521),
-        xytext=(240, 2.0e5),
-        fontsize=7.2,
-        color=PAL["green"],
-        fontweight="bold",
-        arrowprops=dict(arrowstyle="->", color=PAL["green"], lw=0.85),
-    )
-    ax.legend(loc="upper left", fontsize=7.0, title=None)
-
-    # (b) Empirical map of ALL 72 matrices by 1-step Pairwise clauses vs n
-    ax = fig.add_subplot(gs[0, 1])
-    map_rows = []
-    for inst, g in df.groupby("Instance"):
-        r0 = g.iloc[0]
-        n, m, k = int(r0["n"]), int(r0["m"]), int(r0["Paper_Best"])
-        _, _, _, pw_tot = compute_cnf_step_size(n, m, k, "pairwise", "pairwise")
-        sat_g = g[g["AMO_Method"].ne("")]
-        ord_sp = g[g["Config"].isin([
-            "order-iter/sequential", "order-iter/product",
-            "order-inc/sequential", "order-inc/product",
-        ])]
-        if (sat_g["Status"] == "OPTIMAL").any():
-            cat = "SAT Giải Tối ưu (4)"
-        elif (sat_g["Status"] == "ERROR").any():
-            cat = "Pairwise OOM ở n≤361 (2)"
-        elif n < 400 and sat_g["Beat_RCM_bool"].any():
-            cat = "SAT Cải thiện RCM, n<400 (23)"
-        elif n < 400:
-            cat = "SAT 0-Iter TO / Đa TP, n<400 (13)"
-        elif ord_sp["Beat_RCM_bool"].any():
-            cat = "Order SAT Cải thiện RCM, n≥400 (4)"
-        elif (ord_sp["Status"] != "MEM_LIMIT").any():
-            cat = "Order+Seq/Prod Chạy trong 5GiB (12)"
-        else:
-            cat = "Tất cả SAT chạm MEM_LIMIT 5GiB (14)"
-        map_rows.append({"Instance": inst, "n": n, "PW_Clauses": pw_tot, "Nhóm": cat})
-    map_df = pd.DataFrame(map_rows)
-    cat_order = [
-        "SAT Giải Tối ưu (4)",
-        "SAT Cải thiện RCM, n<400 (23)",
-        "SAT 0-Iter TO / Đa TP, n<400 (13)",
-        "Pairwise OOM ở n≤361 (2)",
-        "Order SAT Cải thiện RCM, n≥400 (4)",
-        "Order+Seq/Prod Chạy trong 5GiB (12)",
-        "Tất cả SAT chạm MEM_LIMIT 5GiB (14)",
-    ]
-    cat_pal = {
-        cat_order[0]: PAL["green"],
-        cat_order[1]: PAL["blue"],
-        cat_order[2]: PAL["gold"],
-        cat_order[3]: PAL["red"],
-        cat_order[4]: PAL["teal"],
-        cat_order[5]: PAL["purple"],
-        cat_order[6]: PAL["gray"],
-    }
-    ax.axvline(400, color="#666666", ls=":", lw=1.0)
-    ax.axvline(700, color=PAL["red"], ls="--", lw=1.0, alpha=0.75)
-    ax.axvspan(400, 700, color="#e8f6f3", alpha=0.45, zorder=0)
-    ax.axvspan(700, 1020, color="#fdedec", alpha=0.45, zorder=0)
-    cns.scatterplot(
-        data=map_df,
-        x="n",
-        y="PW_Clauses",
-        hue="Nhóm",
-        hue_order=[c for c in cat_order if c in set(map_df["Nhóm"])],
-        palette=cat_pal,
-        s=36,
-        alpha=0.88,
-        ax=ax,
-    )
-    ax.set_yscale("log")
-    ax.set_xlim(15, 1025)
-    ax.set_ylim(3e4, 1.5e11)
-    ax.text(550, 1.6e5, "Order+Seq/Prod\nphá ngưỡng n=400\n(419 ≤ n ≤ 685)", ha="center", fontsize=7.2, color="#0d664b", fontweight="bold")
-    ax.text(860, 1.6e5, "Biên RAM 5 GiB\ncủa O(n²)\n(n ≥ 715)", ha="center", fontsize=7.2, color="#9a2b1c", fontweight="bold")
-    ax.set_xlabel("Số đỉnh $n$")
-    ax.set_ylabel("Tổng mệnh đề Pairwise 1 bước (log)")
-    ax.set_title("(b) Bản đồ thực nghiệm 72 ma trận & chuyển pha bộ nhớ", loc="left")
-    ax.legend(loc="upper left", fontsize=6.4, ncol=1, title=None)
-
-    # (c) Bottom full-width: Empirical 5 GiB survival breakdown on 30 Very Large matrices
-    ax = fig.add_subplot(gs[1, :])
-    vl_sat = tab_vl[tab_vl["Config"].isin(SAT_CONFIGS_ORDER)].copy()
-    vl_sat["Label"] = vl_sat["Config"].map(DISPLAY_NAMES)
-    long_vl = pd.concat([
-        pd.DataFrame({
-            "Cấu hình SAT": vl_sat["Label"],
-            "Trạng thái (30 bài n≥400)": "Chạy thực trong 5 GiB (TIMEOUT / cải thiện RCM)",
-            "Số bài": vl_sat["Ran_In_5GiB"],
-        }),
-        pd.DataFrame({
-            "Cấu hình SAT": vl_sat["Label"],
-            "Trạng thái (30 bài n≥400)": "Chạm trần 5 GiB (MEM_LIMIT)",
-            "Số bài": vl_sat["MEM_LIMIT"],
-        }),
-    ], ignore_index=True)
-    cns.barplot(
-        data=long_vl,
-        x="Cấu hình SAT",
-        y="Số bài",
-        hue="Trạng thái (30 bài n≥400)",
-        order=vl_sat["Label"].tolist(),
-        palette={
-            "Chạy thực trong 5 GiB (TIMEOUT / cải thiện RCM)": PAL["green"],
-            "Chạm trần 5 GiB (MEM_LIMIT)": PAL["red"],
-        },
-        ax=ax,
-    )
-    for container in ax.containers:
-        ax.bar_label(container, fmt="%d", padding=2, fontsize=7.3)
-    ax.set_ylim(0, 35)
-    ax.set_xlabel("")
-    ax.set_ylabel("Số ma trận (trên 30 bài n ≥ 400)")
-    ax.tick_params(axis="x", rotation=28, labelsize=7.7)
-    ax.set_title(
-        "(c) Kiểm chứng thực nghiệm dưới trần RAM 5 GiB trên 30 ma trận Rất lớn (419 ≤ n ≤ 992): "
-        "Order+Seq/Prod sống sót 12–15/30 bài, Pairwise sụp đổ 29–30/30 bài",
-        loc="left",
-    )
-    ax.legend(loc="upper left", fontsize=7.8, ncol=2, title=None)
-
-    save_figure(fig, fig_dir, "fig4_scalability_memory_bottleneck", close=not show)
-    return fig
-
-
-# =============================================================================
-# FIGURE 5 (RQ4): CROSS-PARADIGM COMPARISON ACROSS ALL 72 MATRICES
-# =============================================================================
-
-def plot_fig5_cross_paradigm(
-    df: pd.DataFrame, tab5: pd.DataFrame, fig_dir: Path, show: bool = False
-) -> plt.Figure:
-    """Figure 5 (RQ4): SAT vs CP-SAT, CPLEX-CP, Gurobi, CPLEX-MIP on 72 matrices."""
-    fig, axes = plt.subplots(2, 2, figsize=(11.8, 9.0))
-    fig.subplots_adjust(hspace=0.40, wspace=0.30)
-
-    # (a) Overall 72-instance performance (BeatRCM, MatchBest, OPT)
-    ax = axes[0, 0]
-    t5_idx = tab5.set_index("Config")
-    y_order = [DISPLAY_NAMES[c] for c in CROSS_PARADIGM_CONFIGS]
-    rows_a = []
-    for cfg in CROSS_PARADIGM_CONFIGS:
-        lbl = DISPLAY_NAMES[cfg]
-        rows_a.append({"Hệ giải": lbl, "Chỉ số": "Cải thiện RCM", "Số bài": int(t5_idx.loc[cfg, "BeatRCM"])})
-        rows_a.append({"Hệ giải": lbl, "Chỉ số": "Đạt Paper Best (Eff)", "Số bài": int(t5_idx.loc[cfg, "MatchBest"])})
-        rows_a.append({"Hệ giải": lbl, "Chỉ số": "Chứng minh OPTIMAL", "Số bài": int(t5_idx.loc[cfg, "OPT"])})
-    cns.barplot(
-        data=pd.DataFrame(rows_a),
-        x="Số bài",
-        y="Hệ giải",
-        hue="Chỉ số",
-        order=y_order,
-        palette={"Cải thiện RCM": PAL["gold"], "Đạt Paper Best (Eff)": PAL["blue"], "Chứng minh OPTIMAL": PAL["green"]},
-        ax=ax,
-    )
-    for container in ax.containers:
-        ax.bar_label(container, fmt="%d", padding=2, fontsize=7.2)
-    ax.set_xlim(0, 76)
-    ax.set_xlabel("Số lượng ma trận (trên đủ 72 ma trận)")
-    ax.set_ylabel("")
-    ax.set_title("(a) Hiệu năng tổng thể giữa các Hệ giải chính xác (72 bài)", loc="left")
-    ax.legend(loc="lower right", fontsize=7.5, title=None)
-
-    # (b) Mean Relative Gap (%) across ALL 4 size tiers (linear scale readable for all 4!)
-    ax = axes[0, 1]
-    tier_rows = []
-    tier_short = {
-        TIERS_EN[0]: "Nhỏ (10)",
-        TIERS_EN[1]: "TB (21)",
-        TIERS_EN[2]: "Lớn (11)",
-        TIERS_EN[3]: "Rất lớn (30)",
-    }
-    for cfg in CROSS_PARADIGM_CONFIGS:
-        g = df[df["Config"].eq(cfg)]
-        for tier in TIERS_EN:
-            val = float(g.loc[g["Size_Tier"].eq(tier), "RelGap_pct"].mean())
-            tier_rows.append({
-                "Hệ giải": SHORT_NAMES[cfg],
-                "Phân khúc": tier_short[tier],
-                "MeanRelGap (%)": val,
-            })
-    tier_df = pd.DataFrame(tier_rows)
-    cns.barplot(
-        data=tier_df,
-        x="Hệ giải",
-        y="MeanRelGap (%)",
-        hue="Phân khúc",
-        order=[SHORT_NAMES[c] for c in CROSS_PARADIGM_CONFIGS],
-        palette={
-            "Nhỏ (10)": PAL["green"],
-            "TB (21)": PAL["sky"],
-            "Lớn (11)": PAL["orange"],
-            "Rất lớn (30)": PAL["red"],
-        },
-        ax=ax,
-    )
-    ax.set_ylim(0, 118)
-    ax.set_xlabel("")
-    ax.set_ylabel("Sai số tương đối TB MeanRelGap (%)")
-    ax.tick_params(axis="x", labelsize=7.3)
-    ax.set_title("(b) Sai số tương đối trung bình theo 4 dải kích thước", loc="left")
-    ax.legend(loc="upper left", fontsize=7.3, ncol=2, title=None)
-
-    # (c) All 6 multi-component graphs (including bcsstk20 at n=485)
-    ax = axes[1, 0]
-    mc_insts = ["gent113", "lns_131", "bcsstk22", "mcca", "dwt_234", "bcsstk20"]
-    mc_rows = []
-    mc_xlabels = []
-    for inst in mc_insts:
-        g = df[df["Instance"].eq(inst)].set_index("Config")
-        r0 = g.iloc[0]
-        xl = f"{inst}\n(C={int(r0['Components'])})"
-        mc_xlabels.append(xl)
-        mc_rows.append({"Đồ thị": xl, "Hệ giải": "Paper Best", "EffBW": int(r0["Paper_Best"])})
-        mc_rows.append({"Đồ thị": xl, "Hệ giải": "CPLEX-CP", "EffBW": int(g.loc["cplex-cp", "Eff_Bandwidth"])})
-        mc_rows.append({"Đồ thị": xl, "Hệ giải": "Gurobi MIP", "EffBW": int(g.loc["gurobi", "Eff_Bandwidth"])})
-        mc_rows.append({"Đồ thị": xl, "Hệ giải": "CP-SAT", "EffBW": int(g.loc["cp-sat", "Eff_Bandwidth"])})
-        mc_rows.append({"Đồ thị": xl, "Hệ giải": "RCM / SAT-0It", "EffBW": int(r0["RCM_BW"])})
-    cns.barplot(
-        data=pd.DataFrame(mc_rows),
-        x="Đồ thị",
-        y="EffBW",
-        hue="Hệ giải",
-        order=mc_xlabels,
-        palette={
-            "Paper Best": "#2c3e50",
-            "CPLEX-CP": PAL["green"],
-            "Gurobi MIP": PAL["blue"],
-            "CP-SAT": PAL["orange"],
-            "RCM / SAT-0It": PAL["lightgray"],
-        },
-        ax=ax,
-    )
-    ax.set_ylim(0, 74)
-    ax.set_xlabel("")
-    ax.set_ylabel("Băng thông hữu hiệu (EffBW)")
-    ax.tick_params(axis="x", labelsize=7.5)
-    ax.set_title("(c) 6 đồ thị đa thành phần liên thông (hiệu ứng watchdog)", loc="left")
-    ax.legend(loc="upper right", fontsize=7.0, ncol=2, title=None)
-
-    # (d) 8 hard Large & Very Large matrices normalized by Paper_Best (ratio >= 1.0)
-    ax = axes[1, 1]
-    hard_insts = ["arc130", "bcsstk04", "fs_183_1", "ash292", "dwt_361", "bcsstm07", "fs_541_1", "fs_680_1"]
-    hard_rows = []
-    for inst in hard_insts:
-        g = df[df["Instance"].eq(inst)].set_index("Config")
-        pb = float(g.iloc[0]["Paper_Best"])
-        ord_best = float(g.loc[[c for c in g.index if c.startswith("order-")], "Eff_Bandwidth"].min())
-        hard_rows.append({"Ma trận": inst, "Hệ giải": "Best Order SAT", "Tỉ lệ / Best": ord_best / pb})
-        hard_rows.append({"Ma trận": inst, "Hệ giải": "CPLEX-CP", "Tỉ lệ / Best": float(g.loc["cplex-cp", "Eff_Bandwidth"]) / pb})
-        hard_rows.append({"Ma trận": inst, "Hệ giải": "CP-SAT", "Tỉ lệ / Best": float(g.loc["cp-sat", "Eff_Bandwidth"]) / pb})
-        hard_rows.append({"Ma trận": inst, "Hệ giải": "Gurobi", "Tỉ lệ / Best": float(g.loc["gurobi", "Eff_Bandwidth"]) / pb})
-        hard_rows.append({"Ma trận": inst, "Hệ giải": "CPLEX-MIP", "Tỉ lệ / Best": float(g.loc["cplex-mip", "Eff_Bandwidth"]) / pb})
-    cns.barplot(
-        data=pd.DataFrame(hard_rows),
-        x="Ma trận",
-        y="Tỉ lệ / Best",
-        hue="Hệ giải",
-        order=hard_insts,
-        palette={
-            "Best Order SAT": PAL["red"],
-            "CPLEX-CP": PAL["green"],
-            "CP-SAT": PAL["blue"],
-            "Gurobi": PAL["orange"],
-            "CPLEX-MIP": PAL["lightgray"],
-        },
-        ax=ax,
-    )
-    ax.axhline(1.0, color="#222222", ls="--", lw=1.1, label="Ngưỡng Paper Best (1,0×)")
-    ax.annotate("Ord=47\n< CPX=52", xy=(5 - 0.32, 47 / 45), xytext=(4.45, 2.02),
-                fontsize=6.9, color=PAL["red"], fontweight="bold",
-                arrowprops=dict(arrowstyle="->", color=PAL["red"], lw=0.85))
-    ax.annotate("CPX=270*\n(OPT)", xy=(6 - 0.16, 1.0), xytext=(5.55, 2.30),
-                fontsize=6.9, color=PAL["green"], fontweight="bold",
-                arrowprops=dict(arrowstyle="->", color=PAL["green"], lw=0.85))
-    ax.annotate("CP-SAT=17*\n(OPT)", xy=(7, 1.0), xytext=(6.45, 1.98),
-                fontsize=6.9, color=PAL["blue"], fontweight="bold",
-                arrowprops=dict(arrowstyle="->", color=PAL["blue"], lw=0.85))
-    ax.set_ylim(0, 3.05)
-    ax.set_xlabel("")
-    ax.set_ylabel("Tỉ số EffBW / Paper_Best (1,0× = tối ưu)")
-    ax.tick_params(axis="x", rotation=22, labelsize=7.6)
-    ax.set_title("(d) Đối chiếu 8 bài khó (n ≥ 130 tới n = 680)", loc="left")
-    ax.legend(loc="upper left", fontsize=6.5, ncol=3, title=None)
-
-    save_figure(fig, fig_dir, "fig5_cross_paradigm_comparison", close=not show)
-    return fig
-
-
-# =============================================================================
-# FIGURE 6 (SYNTHESIS 4.6): CACTUS (72), ERROR COVERAGE (72), 72-MATRIX HEATMAP
-# =============================================================================
-
-def plot_fig6_synthesis(df: pd.DataFrame, fig_dir: Path, show: bool = False) -> plt.Figure:
-    """Figure 6 (Synthesis): Cactus (72), Error-coverage profile (72), & 72-matrix heatmap."""
-    fig = cns.figure(width=12.6, height=11.4, unit="in")
-    gs = fig.add_gridspec(2, 3, width_ratios=[1.05, 1.15, 1.15], height_ratios=[1.0, 1.05], wspace=0.34, hspace=0.28)
-
-    # (a) OPTIMAL Cactus plot across ALL 72 instances
-    ax_c = fig.add_subplot(gs[0, 0])
     cactus_specs = [
-        ("cp-sat", "OR-Tools CP-SAT", PAL["blue"], "-"),
+        ("cp-sat", "OR-Tools CP-SAT", PAL["sky"], "-"),
         ("cplex-cp", "CPLEX-CP", PAL["green"], "-"),
         ("order-iter/sequential", "Order-Iter (Seq)", PAL["orange"], "-"),
-        ("order-iter/product", "Order-Iter (Prod)", PAL["purple"], "--"),
-        ("pairwise-iter/pairwise", "PW-Iter (PW)", PAL["red"], "-."),
-        ("gurobi", "Gurobi MIP", PAL["brown"], ":"),
-        ("cplex-mip", "CPLEX-MIP", PAL["gray"], ":"),
+        ("gurobi", "Gurobi MIP", PAL["blue"], "-"),
+        ("cplex-mip", "CPLEX-MIP", PAL["slate"], ":"),
     ]
-    cactus_rows = []
-    for cfg, lbl, _, _ in cactus_specs:
+    cactus_rows, pal_cac, style_cac = [], {}, {}
+    for cfg, lbl, col, ls in cactus_specs:
         times = np.sort(
             df.loc[df["Config"].eq(cfg) & df["Is_Optimal"] & df["Runtime_s"].le(605), "Runtime_s"].to_numpy()
         )
         n_opt = len(times)
         tag = f"{lbl} ({n_opt})"
+        pal_cac[tag] = col
+        style_cac[tag] = (col, ls)
         xs = np.r_[0.0, times, 600.0]
         ys = np.r_[0, np.arange(1, n_opt + 1), n_opt]
         for x_val, y_val in zip(xs, ys):
-            cactus_rows.append({"Time": x_val, "Solved": y_val, "Series": tag, "_cfg": cfg})
-    cac_df = pd.DataFrame(cactus_rows)
-    pal_cac = {}
-    for cfg, lbl, col, _ in cactus_specs:
-        n_opt = int(df.loc[df["Config"].eq(cfg), "Is_Optimal"].sum())
-        pal_cac[f"{lbl} ({n_opt})"] = col
+            cactus_rows.append({"Time": x_val, "Solved": y_val, "Series": tag})
     cns.lineplot(
-        data=cac_df,
+        data=pd.DataFrame(cactus_rows),
         x="Time",
         y="Solved",
         hue="Series",
@@ -1585,128 +1629,61 @@ def plot_fig6_synthesis(df: pd.DataFrame, fig_dir: Path, show: bool = False) -> 
         drawstyle="steps-post",
         estimator=None,
         errorbar=None,
-        lw=1.7,
         ax=ax_c,
     )
-    ax_c.set_xlim(0, 605)
-    ax_c.set_ylim(0, 13.5)
-    ax_c.set_xlabel("Thời gian giải (giây)")
-    ax_c.set_ylabel("Số bài chứng minh OPTIMAL (trên 72)")
-    ax_c.set_title("(a) Đường cong Cactus (72 ma trận)", loc="left")
-    ax_c.legend(loc="upper left", fontsize=6.9, title=None)
+    for line in ax_c.get_lines():
+        lbl = line.get_label()
+        if lbl in style_cac:
+            col, ls = style_cac[lbl]
+            line.set_color(col)
+            line.set_linestyle(ls)
+            line.set_linewidth(2.0)
 
-    # (b) Error-coverage profile across ALL 72 matrices (tau = EffBW - Paper_Best)
-    ax_p = fig.add_subplot(gs[1, 0])
-    taus = np.arange(0, 61, 1)
-    prof_specs = [
-        ("cplex-cp", "CPLEX-CP", PAL["green"]),
-        ("gurobi", "Gurobi MIP", PAL["blue"]),
-        ("cp-sat", "OR-Tools CP-SAT", PAL["orange"]),
-        ("order-iter/sequential", "Order-Iter (Seq)", PAL["red"]),
-        ("order-inc/pairwise", "Order-Inc (PW)", PAL["purple"]),
-        ("cplex-mip", "CPLEX-MIP", PAL["brown"]),
-    ]
-    prof_rows = []
-    for cfg, lbl, _ in prof_specs:
-        gaps = df.loc[df["Config"].eq(cfg), "EffGap"].to_numpy()
-        for tau in taus:
-            prof_rows.append({"tau": tau, "Pct": 100.0 * np.mean(gaps <= tau), "Hệ giải": lbl})
-    # Add RCM baseline
-    rcm_gaps = (df.drop_duplicates("Instance")["RCM_BW"] - df.drop_duplicates("Instance")["Paper_Best"]).to_numpy()
-    for tau in taus:
-        prof_rows.append({"tau": tau, "Pct": 100.0 * np.mean(rcm_gaps <= tau), "Hệ giải": "Khởi tạo RCM"})
-    prof_pal = {lbl: col for _, lbl, col in prof_specs}
-    prof_pal["Khởi tạo RCM"] = "#555555"
-    cns.lineplot(
-        data=pd.DataFrame(prof_rows),
-        x="tau",
-        y="Pct",
-        hue="Hệ giải",
-        palette=prof_pal,
-        estimator=None,
-        errorbar=None,
-        lw=1.6,
-        ax=ax_p,
+    ax_c.annotate(
+        "dwt_310 (359s)",
+        xy=(358.6, 11),
+        xytext=(275, 11.9),
+        fontsize=7.2,
+        fontweight="bold",
+        color=PAL["blue"],
+        arrowprops=dict(arrowstyle="->", color=PAL["blue"], lw=0.85),
     )
-    ax_p.set_xlim(0, 60)
-    ax_p.set_ylim(0, 102)
-    ax_p.set_xlabel("Ngưỡng sai số $\\tau = \\mathrm{EffBW} - P_{\\mathrm{Best}}$")
-    ax_p.set_ylabel("Tỉ lệ bài đạt gap $\\leq \\tau$ (% trên 72 bài)")
-    ax_p.set_title("(b) Hồ sơ bao phủ sai số (72 ma trận)", loc="left")
-    ax_p.legend(loc="lower right", fontsize=7.0, title=None)
+    ax_c.annotate(
+        "fs_680_1 (427s)",
+        xy=(427.2, 12),
+        xytext=(445, 13.0),
+        fontsize=7.2,
+        fontweight="bold",
+        color=PAL["blue"],
+        arrowprops=dict(arrowstyle="->", color=PAL["blue"], lw=0.85),
+    )
+    ax_c.annotate(
+        "Order-Iter (Seq): all 4 ≤ 61.3s\n(OptTime = 33.31s)",
+        xy=(61.34, 4),
+        xytext=(120, 5.4),
+        fontsize=7.1,
+        fontweight="bold",
+        color="#B96F00",
+        arrowprops=dict(arrowstyle="->", color="#B96F00", lw=0.85),
+    )
+    ax_c.annotate(
+        "bcspwr01, bcsstk01 (598s)",
+        xy=(598.1, 6),
+        xytext=(425, 6.8),
+        fontsize=7.0,
+        fontweight="bold",
+        color=PAL["teal_dark"],
+        arrowprops=dict(arrowstyle="->", color=PAL["teal_dark"], lw=0.85),
+    )
 
-    # (c) & (d): Full 72-instance gap heatmap split cleanly into 2 side-by-side columns:
-    # Column 1: 42 instances (n < 400); Column 2: 30 instances (n >= 400)
-    hm_cols = CROSS_PARADIGM_CONFIGS
-    col_labels = [SHORT_NAMES[c].replace("\n", "\n") for c in hm_cols]
-    inst_meta = df.drop_duplicates("Instance").sort_values(["n", "Instance"])
-    inst_lt = inst_meta[inst_meta["n"].lt(400)]["Instance"].tolist()
-    inst_ge = inst_meta[inst_meta["n"].ge(400)]["Instance"].tolist()
+    ax_c.set_xlim(-6, 616)
+    ax_c.set_ylim(0, 15.2)
+    ax_c.set_xlabel("Runtime (s)")
+    ax_c.set_ylabel("Instances proven OPTIMAL (out of 72)")
+    ax_c.set_title("OPT Proof Cactus Curve: Order-Iter (Seq) vs 4 CP/ILP Baselines", loc="left")
+    ax_c.legend(loc="upper left", fontsize=7.3, ncol=2, frameon=True, title=None)
 
-    cmap = plt.get_cmap("YlOrRd").copy()
-
-    def draw_heatmap_panel(ax, inst_list, vmax, panel_title):
-        mat = np.zeros((len(inst_list), len(hm_cols)), dtype=float)
-        ann = [["" for _ in hm_cols] for _ in inst_list]
-        y_ticks = []
-        for i, inst in enumerate(inst_list):
-            g = df[df["Instance"].eq(inst)].set_index("Config")
-            r0 = g.iloc[0]
-            mc_tag = " [C]" if int(r0["Components"]) > 1 else ""
-            y_ticks.append(f"{inst} ({int(r0['n'])}){mc_tag}")
-            for j, cfg in enumerate(hm_cols):
-                st = g.loc[cfg, "Status"]
-                gap = int(g.loc[cfg, "EffGap"])
-                mat[i, j] = min(gap, vmax)
-                if st == "OPTIMAL":
-                    ann[i][j] = f"{gap}*"
-                elif st == "ERROR":
-                    ann[i][j] = "OOM"
-                elif st == "MEM_LIMIT":
-                    ann[i][j] = f"M"
-                else:
-                    ann[i][j] = f"{gap}"
-        im = ax.imshow(mat, aspect="auto", cmap=cmap, vmin=0, vmax=vmax)
-        for i in range(len(inst_list)):
-            for j in range(len(hm_cols)):
-                txt = ann[i][j]
-                val = mat[i, j]
-                txt_color = "white" if val > vmax * 0.62 else "#111111"
-                if txt == "OOM":
-                    txt_color = "#8b0000" if val <= vmax * 0.62 else "white"
-                elif txt == "M":
-                    txt_color = "#1b3b5f" if val <= vmax * 0.62 else "#e8f8f5"
-                ax.text(
-                    j,
-                    i,
-                    txt,
-                    ha="center",
-                    va="center",
-                    fontsize=6.0 if len(inst_list) > 35 else 6.5,
-                    fontweight="bold" if ("*" in txt or txt in ("OOM", "M")) else "normal",
-                    color=txt_color,
-                )
-        ax.set_xticks(range(len(hm_cols)))
-        ax.set_xticklabels(col_labels, rotation=42, ha="right", fontsize=7.0)
-        ax.set_yticks(range(len(inst_list)))
-        ax.set_yticklabels(y_ticks, fontsize=6.4 if len(inst_list) > 35 else 7.0)
-        ax.set_title(panel_title, loc="left", fontsize=9.2)
-        ax.grid(False)
-        return im
-
-    ax_h1 = fig.add_subplot(gs[:, 1])
-    im1 = draw_heatmap_panel(ax_h1, inst_lt, vmax=30, panel_title="(c) Sai số 42 ma trận n < 400 (cắt ngưỡng 30)")
-    cbar1 = fig.colorbar(im1, ax=ax_h1, orientation="horizontal", pad=0.075, fraction=0.025)
-    cbar1.set_label("Gap (n < 400; * = OPT, OOM = MemoryError)", fontsize=7.2)
-    cbar1.ax.tick_params(labelsize=7)
-
-    ax_h2 = fig.add_subplot(gs[:, 2])
-    im2 = draw_heatmap_panel(ax_h2, inst_ge, vmax=120, panel_title="(d) Sai số 30 ma trận n ≥ 400 (cắt ngưỡng 120)")
-    cbar2 = fig.colorbar(im2, ax=ax_h2, orientation="horizontal", pad=0.075, fraction=0.025)
-    cbar2.set_label("Gap (n ≥ 400; * = OPT, M = MEM_LIMIT 5 GiB)", fontsize=7.2)
-    cbar2.ax.tick_params(labelsize=7)
-
-    save_figure(fig, fig_dir, "fig6_coverage_heatmap_cactus", close=not show)
+    save_figure(fig, fig_dir, "fig_rq3_best_sat_vs_cpilp", close=not show)
     return fig
 
 
@@ -1716,25 +1693,46 @@ def plot_fig6_synthesis(df: pd.DataFrame, fig_dir: Path, show: bool = False) -> 
 
 def generate_all_artifacts(
     csv_path: Path = ROOT / "results/results.csv",
-    ablation_csv: Path = ROOT / "results/ablation_amo.csv",
+    ablation_csv: Optional[Path] = None,
     output_dir: Path = ROOT / "reports/experiments",
     show: bool = False,
     render_figures: bool = True,
+    figures: Optional[List[str]] = None,
 ) -> Dict[str, object]:
-    """Generate all RQ1--RQ4 cnsplots figures, CSV/LaTeX tables, and findings."""
+    """Generate the 5 English RQ1--RQ3 cnsplots figures, CSV/LaTeX tables, and findings."""
+    del ablation_csv  # Unified 72x16 results.csv is the sole empirical data source
     configure_cns_style()
     df = load_results_df(csv_path)
-    ablation_df = build_table3_pores1_ablation(ablation_csv)
 
     fig_dir = output_dir / "figures"
     tab_dir = output_dir / "tables"
     fig_dir.mkdir(parents=True, exist_ok=True)
     tab_dir.mkdir(parents=True, exist_ok=True)
 
-    # 1. Generate all verified tables
+    # Remove stale legacy 5-AMO tables and obsolete fig2..fig6 files if present
+    for stale in ("tab03_pores1_5amo.csv", "tab03_pores1_5amo.tex"):
+        stale_path = tab_dir / stale
+        if stale_path.exists():
+            stale_path.unlink()
+    for legacy_fig in (
+        "fig2_formula_scaling",
+        "fig3_sat_variants_comparison",
+        "fig4_scalability_memory_bottleneck",
+        "fig5_cross_paradigm_comparison",
+        "fig6_coverage_heatmap_cactus",
+    ):
+        for ext in ("png", "pdf", "svg"):
+            legacy_path = fig_dir / f"{legacy_fig}.{ext}"
+            if legacy_path.exists():
+                legacy_path.unlink()
+
+    # 1. Generate all verified tables from unified results.csv
     tab2 = build_table2_cnf_sizes(df)
+    tab3 = build_table3_amo3_crossover(df)
     tab4 = build_table4_sat_configs(df)
     tab5 = build_table5_cross_paradigm(df)
+    tab_all16 = build_table_all_16_configs(df)
+    tab_d6, tab_d7 = build_detailed_tables_6_and_7(df)
     tab6 = build_table6_representative_instances(df)
     tab_vl = build_table_very_large_30(df)
     tab_h2h = build_head_to_head_table(df)
@@ -1772,54 +1770,80 @@ def generate_all_artifacts(
 
     save_table(checks, tab_dir, "00_data_checks")
     save_table(tab2, tab_dir, "tab02_cnf_sizes")
-    if not ablation_df.empty:
-        save_table(ablation_df, tab_dir, "tab03_pores1_5amo")
+    save_table(tab3, tab_dir, "tab03_amo3_crossover")
     save_table(tab4, tab_dir, "tab04_sat_12_configs_72")
     save_table(tab5, tab_dir, "tab05_cross_paradigm_72")
+    save_table(tab_all16, tab_dir, "tab_all16_configs_72")
+    save_table(tab_d6, tab_dir, "tab_detail_table6_31")
+    save_table(tab_d7, tab_dir, "tab_detail_table7_41")
     save_table(tab6, tab_dir, "tab06_representative_instances")
     save_table(tab_vl, tab_dir, "tab07_very_large_30_summary")
     save_table(tab_h2h, tab_dir, "tab08_sat_head_to_head")
     save_table(tab_app, tab_dir, "tab09_full_72_appendix")
 
-    # 2. Generate all 6 publication cnsplots figures (unless already rendered by notebook)
+    # 2. Generate the 5 active English cnsplots publication figures
+    fig_builders = {
+        "fig1_bmp_principle": lambda: plot_fig1_bmp_principle(fig_dir, show=show),
+        "fig_rq1_cnf_speed": lambda: plot_fig_rq1_cnf_speed(df, tab3, fig_dir, show=show),
+        "fig_rq2_memory_5gib": lambda: plot_fig_rq2_memory_5gib(df, tab_vl, fig_dir, show=show),
+        "fig_rq3_sat_iter_vs_inc": lambda: plot_fig_rq3_sat_iter_vs_inc(df, tab4, fig_dir, show=show),
+        "fig_rq3_best_sat_vs_cpilp": lambda: plot_fig_rq3_best_sat_vs_cpilp(df, tab_all16, fig_dir, show=show),
+    }
+    selected_figs = list(fig_builders.keys()) if figures is None else [f for f in figures if f in fig_builders]
     if render_figures:
-        plot_fig1_bmp_principle(fig_dir, show=show)
-        plot_fig2_formula_scaling(df, ablation_df, fig_dir, show=show)
-        plot_fig3_sat_variants(df, tab4, fig_dir, show=show)
-        plot_fig4_scalability_memory(df, tab_vl, fig_dir, show=show)
-        plot_fig5_cross_paradigm(df, tab5, fig_dir, show=show)
-        plot_fig6_synthesis(df, fig_dir, show=show)
+        for fname in selected_figs:
+            fig_builders[fname]()
 
     captions = {
-        "fig1_bmp_principle": "Minh họa nguyên lý gán nhãn tuyến tính của bài toán BMP và nén băng thông trên ma trận thực tế will57.",
-        "fig2_formula_scaling": "RQ1: Khảo sát kích thước công thức CNF trên phổ 30 <= n <= 992 (72 ma trận) và nghịch lý 5-AMO trên pores_1.",
-        "fig3_sat_variants_comparison": "RQ2: Đối sánh hiệu năng 12 cấu hình SAT trên trọn bộ 72 ma trận Harwell-Boeing.",
-        "fig4_scalability_memory_bottleneck": "RQ3: Tích lũy mệnh đề Incremental vs Iterative, bản đồ thực nghiệm 72 ma trận và tỷ lệ sống sót dưới trần RAM 5 GiB trên 30 bài n >= 400.",
-        "fig5_cross_paradigm_comparison": "RQ4: Đối chiếu liên trường phái giữa 4 hệ giải CP/ILP và 4 đại diện SAT trên đủ 72 ma trận qua 4 dải kích thước và 6 đồ thị đa thành phần.",
-        "fig6_coverage_heatmap_cactus": "Tổng hợp hiệu năng 72 ma trận: đường cong Cactus chứng minh OPTIMAL, hồ sơ bao phủ sai số và ma trận nhiệt toàn cảnh.",
+        "fig1_bmp_principle": (
+            "Illustration of the linear labeling principle for BMP on a fixed 6-vertex, "
+            "8-edge graph and sparsity bandwidth compression on the real Harwell-Boeing "
+            "matrix `will57` (Original, RCM Heuristic, and SAT Optimal)."
+        ),
+        "fig_rq1_cnf_speed": (
+            "RQ1: 1-step CNF clause scaling across 3 AMO encodings over all 72 matrices "
+            "(30 <= n <= 992) and size-speed runtime crossover across 4 OPT small instances "
+            "under both `order-inc` and `order-iter`."
+        ),
+        "fig_rq2_memory_5gib": (
+            "RQ2: Incremental vs Iterative clause accumulation under `Order+2-Product`, "
+            "within-5 GiB execution vs. `MEM_LIMIT` across 30 Very Large matrices (419 <= n <= 992), "
+            "and empirical status boundary map across 32 heavy instances (343 <= n <= 992)."
+        ),
+        "fig_rq3_sat_iter_vs_inc": (
+            "RQ3 (Intra-SAT): Head-to-head strict `EffBW` wins (`Iterative` vs. `Incremental` "
+            "across all 6 (Encoding, AMO) pairs: `30–15` on `Order`, `23–20` on `Pairwise`, "
+            "`53–35` overall with 344 ties) and OPT proof times with round counts fixing `Sequential` AMO."
+        ),
+        "fig_rq3_best_sat_vs_cpilp": (
+            "RQ3 (Cross-Paradigm): OPT proof cactus curve comparing `Order-Iter (Seq)` "
+            "against 4 CP/ILP baselines (`OR-Tools CP-SAT`, `CPLEX-CP`, `Gurobi MIP`, "
+            "`CPLEX-MIP`) across all 72 matrices."
+        ),
     }
-    captions_md = "# Danh mục hình cnsplots (72 ma trận Harwell-Boeing)\n\n" + "\n\n".join(
-        f"## {name}\n\n{cap}\n\n[PNG](figures/{name}.png) · [PDF](figures/{name}.pdf)"
+    captions_md = "# cnsplots Publication Figures (72 Harwell-Boeing Matrices)\n\n" + "\n\n".join(
+        f"## {name}\n\n{cap}\n\n[PNG](figures/{name}.png) · [PDF](figures/{name}.pdf) · [SVG](figures/{name}.svg)"
         for name, cap in captions.items()
     )
     (output_dir / "figure_captions.md").write_text(captions_md + "\n", encoding="utf-8")
 
-    # 3. Auto-generated findings summary & manifest
+    # 3. Auto-generated English findings summary & manifest
     t5_idx = tab5.set_index("Config")
-    t4_idx = tab4.set_index("Config")
-    best_sat = t4_idx["MeanEffGap"].idxmin()
-    findings = f"""# Tóm tắt kết quả thực nghiệm BMP (72 ma trận Harwell-Boeing)
+    t16_idx = tab_all16.set_index("Config")
+    best_sat = t16_idx.loc[SAT_CONFIGS_ORDER, "MeanGap"].idxmin()
+    mem_oom_total = int(status_counts["MEM_LIMIT"] + status_counts["ERROR"])
+    findings = f"""# BMP Experimental Findings Summary (72 Harwell-Boeing Matrices)
 
-- **Phạm vi thống nhất:** {int(df['Instance'].nunique())} ma trận (31 Bảng 6 + 41 Bảng 7, $30 \\le n \\le 992$) × 16 cấu hình = **{len(df)} lượt chạy đơn luồng 600s**.
-- **Trạng thái toàn cục:** `{int(status_counts['OPTIMAL'])}` `OPTIMAL`, `{int(status_counts['TIMEOUT'])}` `TIMEOUT`, `{int(status_counts['MEM_LIMIT'])}` `MEM_LIMIT` (trần 5 GiB cho SAT ở $n \\ge 400$), `{int(status_counts['ERROR'])}` `ERROR` (`MemoryError` của nhánh `Pairwise` ở `gre_343`, `dwt_361`).
-- **RQ1 (CNF & 5-AMO):** Trên `dwt_992` ($n=992, m=7\\,876$), `Order + 2-Product` nén công thức xuống `39,89M` mệnh đề so với `8,18B` của `Pairwise + Pairwise` (**205,1×**), còn trên `pores_1`, `pairwise` AMO vẫn nhanh nhất (`16,40 s` vs `38,59 s` của `product` và `49,15 s` của `binary`).
-- **RQ2 (Nội bộ 12 SAT):** `Order` thắng đối đầu `Pairwise` **`50–9`** (Iterative) và **`34–14`** (Incremental) trên 216 cặp mỗi chế độ. `{best_sat}` dẫn đầu họ SAT trên đủ 72 bài (`BeatRCM = {int(t4_idx.loc[best_sat, 'BeatRCM'])}/72`, `MeanEffGap = {t4_idx.loc[best_sat, 'MeanEffGap']:.2f}`, `OptTime = {t4_idx.loc[best_sat, 'OptTime_s']:.2f} s`, `MaxIter = {int(t4_idx.loc[best_sat, 'MaxIter'])}`).
-- **RQ3 (Bộ nhớ & mở rộng):** Trên 30 ma trận Rất lớn ($n \\ge 400$) dưới trần 5 GiB, `Pairwise` chạm `MEM_LIMIT` 29–30/30 bài, trong khi `Order + sequential/product` chạy thực được **12–15/30 bài** (tới $n = 685$ và 3 bài `bp_*` ở `order-inc/product`), cải thiện RCM trên 4 ma trận lớn (`bcsstk06`, `bcsstm07`, `494_bus`, `fs_541_1`).
-- **RQ4 (Liên trường phái):**
-  - `OR-Tools CP-SAT`: dẫn đầu chứng minh tối ưu với **`{int(t5_idx.loc['cp-sat', 'OPT'])}/72` `OPTIMAL`** (gồm cả `dwt_310` và `fs_680_1` tại $n=680$).
-  - `IBM CPLEX-CP`: thống trị chất lượng cận trên với **`{int(t5_idx.loc['cplex-cp', 'BeatRCM'])}/72` cải thiện RCM**, **`{int(t5_idx.loc['cplex-cp', 'MatchBest'])}/72` đạt `Paper_Best`**, **`{int(t5_idx.loc['cplex-cp', 'OPT'])}/72` `OPTIMAL`** (gồm `fs_541_1` trong `33,08 s`) và `MeanEffGap = {t5_idx.loc['cplex-cp', 'MeanEffGap']:.2f}`.
-  - `Gurobi MIP`: **`{int(t5_idx.loc['gurobi', 'BeatRCM'])}/72`** cải thiện RCM, `MeanEffGap = {t5_idx.loc['gurobi', 'MeanEffGap']:.2f}`, vượt xa `CPLEX-MIP` (`{int(t5_idx.loc['cplex-mip', 'BeatRCM'])}/72`, `MeanEffGap = {t5_idx.loc['cplex-mip', 'MeanEffGap']:.2f}`).
-  - `Order SAT`: cạnh tranh trực tiếp và thậm chí vượt `CPLEX-CP` trên `bcsstm07` ($n=420$: `BW = 47` vs `52`), hòa `CPLEX-CP` trên `dwt_361` (`17`) và `bcsstk06` (`47`).
+- **Unified Evaluation Scope:** {int(df['Instance'].nunique())} matrices (31 Table 6 + 41 Table 7, $30 \\le n \\le 992$) × 16 configurations = **{len(df)} single-threaded 600s runs**.
+- **Global Status Counts:** `{int(status_counts['OPTIMAL'])}` `OPTIMAL`, `{int(status_counts['TIMEOUT'])}` `TIMEOUT`, `{mem_oom_total}` `MEM/OOM` (combining `{int(status_counts['MEM_LIMIT'])}` `5 GiB` `MEM_LIMIT` hits on $n \\ge 400$ and `{int(status_counts['ERROR'])}` natural 16 GB `MemoryError` runs on `gre_343`, `dwt_361`).
+- **RQ1 (CNF Formula Scaling & Speed Paradox):** On `dwt_992` ($n=992, m=7,876$), `Order + 2-Product` compresses the formula to `39.89M` clauses vs `8.18B` for `Pairwise + Pairwise` (**205.1×**). Under `order-inc` on `pores_1` ($n=30$), `pairwise` is fastest (`8.25s` vs `10.58s` `sequential` and `23.31s` `product` — **2.83×** faster); beyond the crossover at $n=39$ (`bcspwr01`: `sequential` `19.44s`) and $n=57..80$ (`will57`, `steam3`: `product` `41.89s` / `23.89s`), compressed AMO encodings dominate.
+- **RQ2 (5 GiB Memory Ceiling & Scalability Boundary):** Across the 30 Very Large matrices ($n \\ge 400$) under the 5 GiB ceiling, all 4 configs using `pairwise` AMO and the `Pairwise` edge encoding exceed `MEM_LIMIT` on 29–30/30 instances (`order-*/pairwise` and `pairwise-*/pairwise` reach 30/30 `MEM_LIMIT`), whereas `Order + sequential/product` stay within the 5 GiB cap on **12–15/30 instances** (up to $n = 685$, plus 3 `bp_*` matrices under `order-inc/product`), improving RCM on 4 large matrices (`bcsstk06`, `bcsstm07`, `494_bus`, `fs_541_1`).
+- **RQ3 (16-Config Benchmark & Iterative vs Incremental):**
+  - Intra-SAT: `Order` beats `Pairwise` head-to-head **`50–9`** (Iterative) and **`34–14`** (Incremental) out of 216 pairs each; `Iterative` outperforms `Incremental` **`53–35`** overall on strict `EffBW` across 432 paired runs (344 ties: **`30–15`** on `Order`, **`23–20`** on `Pairwise`). `{best_sat}` leads the SAT family across all 72 matrices (`BeatRCM = {int(t16_idx.loc[best_sat, 'BeatRCM'])}/72`, `MeanGap = {t16_idx.loc[best_sat, 'MeanGap']:.2f}`, `OptTime = {t16_idx.loc[best_sat, 'OptTime_s']:.2f}s`).
+  - `OR-Tools CP-SAT`: leads OPT proofs with **`{int(t5_idx.loc['cp-sat', 'OPT'])}/72` `OPTIMAL`** (including `dwt_310` and `fs_680_1` at $n=680$).
+  - `IBM CPLEX-CP`: dominates upper-bound quality with **`{int(t16_idx.loc['cplex-cp', 'BeatRCM'])}/72` BeatRCM**, **`{int(t16_idx.loc['cplex-cp', 'OPT'])}/72` `OPTIMAL`** (including `fs_541_1` in `33.08s`), and `MeanGap = {t16_idx.loc['cplex-cp', 'MeanGap']:.2f}`.
+  - `Gurobi MIP`: **`{int(t16_idx.loc['gurobi', 'BeatRCM'])}/72` BeatRCM**, `MeanGap = {t16_idx.loc['gurobi', 'MeanGap']:.2f}`, far ahead of `CPLEX-MIP` (`{int(t16_idx.loc['cplex-mip', 'BeatRCM'])}/72`, `MeanGap = {t16_idx.loc['cplex-mip', 'MeanGap']:.2f}`).
+  - `Order SAT`: outperforms `CPLEX-MIP` on both tables and leads all exact solvers on `bcsstm07` ($n=420$: `EffBW = 47` vs `52–56`).
 """
     (output_dir / "experimental_findings.md").write_text(findings, encoding="utf-8")
 
@@ -1845,16 +1869,17 @@ def generate_all_artifacts(
     )
 
     print(
-        f"[Visualizer] Generated {len(captions)} cnsplots figures (PNG+PDF) and "
+        f"[Visualizer] Generated {len(selected_figs)} cnsplots English figures (PNG+PDF+SVG) and "
         f"{len(manifest['tables'])} CSV/LaTeX tables in {output_dir}"
     )
     return {
         "df": df,
         "checks": checks,
         "tab2": tab2,
-        "tab3": ablation_df,
+        "tab3": tab3,
         "tab4": tab4,
         "tab5": tab5,
+        "tab_all16": tab_all16,
         "tab6": tab6,
         "tab_vl": tab_vl,
         "tab_h2h": tab_h2h,
@@ -1869,7 +1894,6 @@ def generate_plots(
     """Backward-compatible entry point calling the unified 72-instance visualizer."""
     return generate_all_artifacts(
         csv_path=ROOT / csv_path if not Path(csv_path).is_absolute() else Path(csv_path),
-        ablation_csv=ROOT / "results/ablation_amo.csv",
         output_dir=ROOT / output_dir if not Path(output_dir).is_absolute() else Path(output_dir),
         show=False,
     )
@@ -1885,12 +1909,6 @@ def main():
         help="Path to unified 72-instance merged CSV (default: results/results.csv).",
     )
     parser.add_argument(
-        "--ablation",
-        type=Path,
-        default=ROOT / "results/ablation_amo.csv",
-        help="Path to 5-AMO ablation CSV (default: results/ablation_amo.csv).",
-    )
-    parser.add_argument(
         "--output",
         type=Path,
         default=ROOT / "reports/experiments",
@@ -1899,7 +1917,6 @@ def main():
     args = parser.parse_args()
     generate_all_artifacts(
         csv_path=args.csv,
-        ablation_csv=args.ablation,
         output_dir=args.output,
         show=False,
     )

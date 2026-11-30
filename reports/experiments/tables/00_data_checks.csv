@@ -1,0 +1,11 @@
+﻿Check,Count
+Instances,72
+Configurations,16
+Total_Runs,1152
+OPTIMAL,65
+TIMEOUT,777
+MEM_LIMIT,304
+ERROR,6
+Numeric_Bandwidth,867
+Missing_Bandwidth,285
+Multi_Component_Graphs,6

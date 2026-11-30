@@ -1,0 +1,22 @@
+\begin{tabular}{lrrrrrrrrr}
+\toprule
+Config & OPT & TO & MEM\_LIMIT & Ran\_In\_5GiB & BeatRCM & MatchBest & MeanEffGap & MedEffGap & RCMRed\_pct \\
+\midrule
+order-iter/sequential & 0 & 12 & 18 & 12 & 4 & 0 & 96.93 & 48.50 & 1.37 \\
+order-iter/pairwise & 0 & 0 & 30 & 0 & 0 & 0 & 100.87 & 48.50 & 0.00 \\
+order-iter/product & 0 & 13 & 17 & 13 & 3 & 0 & 96.73 & 48.50 & 1.38 \\
+order-inc/sequential & 0 & 12 & 18 & 12 & 2 & 0 & 100.73 & 48.50 & 0.15 \\
+order-inc/product & 0 & 15 & 15 & 15 & 2 & 0 & 100.70 & 48.50 & 0.31 \\
+order-inc/pairwise & 0 & 0 & 30 & 0 & 0 & 0 & 100.87 & 48.50 & 0.00 \\
+pairwise-iter/pairwise & 0 & 0 & 30 & 0 & 0 & 0 & 100.87 & 48.50 & 0.00 \\
+pairwise-iter/product & 0 & 1 & 29 & 1 & 1 & 0 & 100.47 & 48.50 & 0.07 \\
+pairwise-iter/sequential & 0 & 1 & 29 & 1 & 1 & 0 & 100.50 & 48.50 & 0.07 \\
+pairwise-inc/sequential & 0 & 1 & 29 & 1 & 1 & 0 & 100.50 & 48.50 & 0.07 \\
+pairwise-inc/pairwise & 0 & 0 & 30 & 0 & 0 & 0 & 100.87 & 48.50 & 0.00 \\
+pairwise-inc/product & 0 & 1 & 29 & 1 & 0 & 0 & 100.87 & 48.50 & 0.00 \\
+cp-sat & 1 & 29 & 0 & 30 & 4 & 1 & 96.83 & 44.50 & 2.63 \\
+cplex-cp & 1 & 29 & 0 & 30 & 29 & 1 & 42.63 & 16.00 & 26.19 \\
+gurobi & 0 & 30 & 0 & 30 & 12 & 0 & 92.10 & 44.00 & 2.26 \\
+cplex-mip & 0 & 30 & 0 & 30 & 0 & 0 & 100.87 & 48.50 & 0.00 \\
+\bottomrule
+\end{tabular}

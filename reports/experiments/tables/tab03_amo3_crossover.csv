@@ -1,0 +1,13 @@
+﻿Instance,n,m,AMO_Method,Status,Bandwidth,Vars,Clauses,Clause_Reduction_Pct,Runtime_s,Iterations
+pores_1,30,103,pairwise,OPTIMAL,7,1773,56802,0,8.25,3
+pores_1,30,103,sequential,OPTIMAL,7,3513,35862,36.9,10.578,3
+pores_1,30,103,product,OPTIMAL,7,2433,35802,37,23.312,3
+bcspwr01,39,46,pairwise,OPTIMAL,5,3007,87685,0,40.984,4
+bcspwr01,39,46,sequential,OPTIMAL,5,5971,38701,55.9,19.437,4
+bcspwr01,39,46,product,OPTIMAL,5,4021,38779,55.8,88.437,4
+will57,57,127,pairwise,TIMEOUT,7,6448,358345,0,600.14,7
+will57,57,127,sequential,OPTIMAL,6,12833,220839,38.4,174.812,8
+will57,57,127,product,OPTIMAL,6,8273,221295,38.2,41.891,8
+steam3,80,424,pairwise,OPTIMAL,7,12721,654768,0,174.063,1
+steam3,80,424,sequential,OPTIMAL,7,25361,186928,71.5,26.281,1
+steam3,80,424,product,OPTIMAL,7,15601,186448,71.5,23.891,1
